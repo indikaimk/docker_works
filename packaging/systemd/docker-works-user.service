@@ -1,0 +1,29 @@
+[Unit]
+Description=DockerWorks - GitOps & Auto-Update Daemon for Docker Compose (Rootless User)
+Documentation=https://github.com/indikaimk/docker_works
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=simple
+Environment=DOCKER_HOST=unix://%t/docker.sock
+ExecStart=%h/.local/bin/docker-works daemon --config %h/.config/docker-works/config.yaml
+Restart=always
+RestartSec=5s
+
+# Process management & limits
+LimitNOFILE=65536
+TimeoutStopSec=30s
+
+# Security hardening (user service)
+NoNewPrivileges=true
+PrivateTmp=true
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=docker-works
+
+[Install]
+WantedBy=default.target

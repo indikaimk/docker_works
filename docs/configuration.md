@@ -181,10 +181,10 @@ Example `prometheus.yml.tmpl`:
 
 ```yaml
 scrape_configs:
-  - job_name: "Ericsson DCN"
+  - job_name: "Datacenter Switches"
     static_configs:
       - targets:
-        {{- range .ericsson_dcn }}
+        {{- range .datacenter_switches }}
         - {{ .hostname }}
         {{- end }}
 ```

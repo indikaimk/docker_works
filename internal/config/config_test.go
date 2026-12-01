@@ -365,3 +365,25 @@ apps:
 		t.Errorf("expected validation error for sops source traversal")
 	}
 }
+
+func TestDefaultStateDir(t *testing.T) {
+	if os.Geteuid() == 0 {
+		if got := DefaultStateDir(); got != "/var/lib/docker-works" {
+			t.Errorf("expected /var/lib/docker-works for root, got %s", got)
+		}
+		return
+	}
+
+	customXDG := filepath.Join(t.TempDir(), "xdg-data")
+	t.Setenv("XDG_DATA_HOME", customXDG)
+	want := filepath.Join(customXDG, "docker-works")
+	if got := DefaultStateDir(); got != want {
+		t.Errorf("expected %s with XDG_DATA_HOME, got %s", want, got)
+	}
+
+	t.Setenv("XDG_DATA_HOME", "")
+	got := DefaultStateDir()
+	if !strings.HasSuffix(got, filepath.Join(".local", "share", "docker-works")) {
+		t.Errorf("expected ~/.local/share/docker-works fallback, got %s", got)
+	}
+}

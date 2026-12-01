@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
@@ -77,9 +78,25 @@ func findDefaultConfig(specified string) string {
 	candidates := []string{
 		"config.yaml",
 		"config.yml",
+	}
+	if os.Geteuid() != 0 {
+		configHome := os.Getenv("XDG_CONFIG_HOME")
+		if configHome == "" {
+			if home, err := os.UserHomeDir(); err == nil && home != "" {
+				configHome = filepath.Join(home, ".config")
+			}
+		}
+		if configHome != "" {
+			candidates = append(candidates,
+				filepath.Join(configHome, "docker-works", "config.yaml"),
+				filepath.Join(configHome, "docker-works", "config.yml"),
+			)
+		}
+	}
+	candidates = append(candidates,
 		"/etc/docker-works/config.yaml",
 		"/etc/docker-works/config.yml",
-	}
+	)
 	for _, c := range candidates {
 		if _, err := os.Stat(c); err == nil {
 			return c

@@ -27,7 +27,7 @@ func mergeBootstrapFallback(bootstrap, remote *config.Config) *config.Config {
 	if remote.Server.Enabled == false && bootstrap.Server.Enabled {
 		remote.Server = bootstrap.Server
 	}
-	if remote.Defaults.StateDir == "/var/lib/docker-works" && bootstrap.Defaults.StateDir != "" {
+	if (remote.Defaults.StateDir == config.DefaultStateDir() || remote.Defaults.StateDir == "/var/lib/docker-works") && bootstrap.Defaults.StateDir != "" {
 		remote.Defaults.StateDir = bootstrap.Defaults.StateDir
 	}
 	return remote

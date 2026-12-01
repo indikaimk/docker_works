@@ -10,6 +10,7 @@ VERSION="${VERSION:-}"
 SKIP_DOCKER="${SKIP_DOCKER:-0}"
 BUILD_FROM_SOURCE="${BUILD_FROM_SOURCE:-0}"
 RUNTIME="${RUNTIME:-}"
+ROOTLESS="${ROOTLESS:-0}"
 
 # Parse optional arguments first so --help works without sudo
 while [ $# -gt 0 ]; do
@@ -21,6 +22,10 @@ while [ $# -gt 0 ]; do
     -r|--runtime)
       RUNTIME="$2"
       shift 2
+      ;;
+    --rootless|--user)
+      ROOTLESS=1
+      shift
       ;;
     --skip-docker)
       SKIP_DOCKER=1
@@ -34,12 +39,13 @@ while [ $# -gt 0 ]; do
       echo "DockerWorks Automated Installer"
       echo ""
       echo "Usage:"
-      echo "  curl -fsSL https://raw.githubusercontent.com/indikaimk/docker_works/main/scripts/install.sh | sudo bash"
-      echo "  curl -fsSL https://raw.githubusercontent.com/indikaimk/docker_works/main/scripts/install.sh | sudo bash -s -- [options]"
+      echo "  Rootless:    curl -fsSL https://raw.githubusercontent.com/indikaimk/docker_works/main/scripts/install.sh | bash"
+      echo "  System-wide: curl -fsSL https://raw.githubusercontent.com/indikaimk/docker_works/main/scripts/install.sh | sudo bash"
       echo ""
       echo "Options:"
       echo "  -v, --version <ver>       Install a specific release version (default: latest)"
       echo "  -r, --runtime <runtime>   Container runtime: docker or podman (auto-detected if omitted)"
+      echo "      --rootless, --user    Install as current non-root user (auto-enabled when not root)"
       echo "      --skip-docker         Skip automatic container runtime & Compose installation check"
       echo "      --build               Force building from local source (requires Go)"
       echo "  -h, --help                Show this help message"
@@ -54,16 +60,27 @@ done
 
 echo "=== Installing DockerWorks ==="
 
-if [ "$EUID" -ne 0 ]; then
-  echo "Error: Please run as root (e.g. using sudo)."
+if [ "$ROOTLESS" = "1" ] && [ "$EUID" -eq 0 ]; then
+  echo "Error: --rootless mode must be run as a non-root user (do not use sudo)."
   exit 1
 fi
 
-GITHUB_REPO="indikaimk/docker_works"
-BIN_DIR="/usr/local/bin"
-CONFIG_DIR="/etc/docker-works"
-STATE_DIR="/var/lib/docker-works"
-SYSTEMD_DIR="/etc/systemd/system"
+if [ "$ROOTLESS" != "1" ] && [ "$EUID" -ne 0 ]; then
+  echo "Non-root user detected; using rootless user installation."
+  ROOTLESS=1
+fi
+
+if [ "$ROOTLESS" = "1" ]; then
+  BIN_DIR="${HOME}/.local/bin"
+  CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/docker-works"
+  STATE_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/docker-works"
+  SYSTEMD_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/systemd/user"
+else
+  BIN_DIR="/usr/local/bin"
+  CONFIG_DIR="/etc/docker-works"
+  STATE_DIR="/var/lib/docker-works"
+  SYSTEMD_DIR="/etc/systemd/system"
+fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
 
 # Detect OS and Architecture
@@ -80,6 +97,7 @@ case "$ARCH" in
 esac
 
 echo "Detected platform: ${OS}/${TARGET_ARCH}"
+GITHUB_REPO="indikaimk/docker_works"
 
 # Discover latest version if not explicitly supplied
 get_latest_version() {
@@ -130,7 +148,26 @@ if [ "${SKIP_DOCKER}" != "1" ]; then
     fi
   else
     echo "1. Checking Docker & Compose prerequisites..."
-    if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+    if [ "$ROOTLESS" = "1" ]; then
+      ROOTLESS_SOCK="unix://${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/docker.sock"
+      if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1 || ! DOCKER_HOST="$ROOTLESS_SOCK" docker info >/dev/null 2>&1; then
+        echo "   Rootless Docker or Docker Compose plugin not ready for user '${USER}'."
+        if [ -f "${SCRIPT_DIR}/setup-docker.sh" ]; then
+          echo "   Running automated Rootless Docker setup..."
+          bash "${SCRIPT_DIR}/setup-docker.sh" --rootless
+        elif command -v curl >/dev/null 2>&1; then
+          echo "   Fetching and running Rootless Docker setup script..."
+          curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPO}/main/scripts/setup-docker.sh" | bash -s -- --rootless
+        else
+          echo "   Error: Rootless Docker is required. Please run setup-docker.sh --rootless or pass --skip-docker."
+          exit 1
+        fi
+      else
+        echo "   Rootless Docker and Docker Compose are already active:"
+        echo "   - $(docker --version)"
+        echo "   - $(docker compose version)"
+      fi
+    elif ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
       echo "   Docker or Docker Compose plugin not found on this host."
       if [ -f "${SCRIPT_DIR}/setup-docker.sh" ]; then
         echo "   Running automated Docker setup for host..."
@@ -154,6 +191,7 @@ fi
 
 # 2. Installing binary
 echo "2. Installing DockerWorks binary..."
+mkdir -p "${BIN_DIR}"
 TMP_DIR=""
 cleanup() {
   if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then
@@ -236,14 +274,35 @@ if [ ! -f "${CONFIG_DIR}/config.yaml" ]; then
     echo "   Fetching example configuration from repository..."
     curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPO}/main/examples/config.example.yaml" -o "${CONFIG_DIR}/config.yaml"
   fi
+  if [ "$ROOTLESS" = "1" ] && [ -f "${CONFIG_DIR}/config.yaml" ]; then
+    CFG_TMP="$(mktemp)"
+    sed -e "s|/var/lib/docker-works|${STATE_DIR}|g" \
+        -e "s|/etc/docker-works|${CONFIG_DIR}|g" \
+        "${CONFIG_DIR}/config.yaml" > "$CFG_TMP" && mv "$CFG_TMP" "${CONFIG_DIR}/config.yaml"
+    if [ "$RUNTIME" = "podman" ]; then
+      CFG_TMP="$(mktemp)"
+      sed -e 's|runtime: "docker"|runtime: "podman"|g' \
+          -e 's|compose_command: "docker compose"|compose_command: "podman compose"|g' \
+          "${CONFIG_DIR}/config.yaml" > "$CFG_TMP" && mv "$CFG_TMP" "${CONFIG_DIR}/config.yaml"
+    fi
+  fi
   chmod 0600 "${CONFIG_DIR}/config.yaml" 2>/dev/null || true
 fi
 
 # 4. Installing systemd unit
 echo "4. Installing systemd unit..."
-UNIT_FILE="docker-works.service"
-if [ "$RUNTIME" = "podman" ]; then
-  UNIT_FILE="docker-works-podman.service"
+if [ "$ROOTLESS" = "1" ]; then
+  if [ "$RUNTIME" = "podman" ]; then
+    UNIT_FILE="docker-works-podman-user.service"
+  else
+    UNIT_FILE="docker-works-user.service"
+  fi
+else
+  if [ "$RUNTIME" = "podman" ]; then
+    UNIT_FILE="docker-works-podman.service"
+  else
+    UNIT_FILE="docker-works.service"
+  fi
 fi
 
 SERVICE_SRC=""
@@ -255,13 +314,21 @@ for p in "./packaging/systemd/${UNIT_FILE}" "${SCRIPT_DIR}/../packaging/systemd/
 done
 
 if command -v systemctl >/dev/null 2>&1; then
+  mkdir -p "${SYSTEMD_DIR}"
   if [ -n "$SERVICE_SRC" ]; then
     cp "$SERVICE_SRC" "${SYSTEMD_DIR}/docker-works.service"
   elif command -v curl >/dev/null 2>&1; then
     echo "   Fetching systemd service definition..."
     curl -fsSL "https://raw.githubusercontent.com/${GITHUB_REPO}/main/packaging/systemd/${UNIT_FILE}" -o "${SYSTEMD_DIR}/docker-works.service"
   fi
-  systemctl daemon-reload
+  if [ "$ROOTLESS" = "1" ] && [ -f "${SYSTEMD_DIR}/docker-works.service" ]; then
+    UNIT_TMP="$(mktemp)"
+    sed -e "s|ExecStart=.*docker-works |ExecStart=${BIN_DIR}/docker-works |g" \
+        "${SYSTEMD_DIR}/docker-works.service" > "$UNIT_TMP" && mv "$UNIT_TMP" "${SYSTEMD_DIR}/docker-works.service"
+    systemctl --user daemon-reload
+  else
+    systemctl daemon-reload
+  fi
   echo "   Installed ${SYSTEMD_DIR}/docker-works.service (from ${UNIT_FILE})"
 else
   echo "   Notice: systemctl not found; skipping systemd unit installation."
@@ -271,7 +338,17 @@ echo "=== Installation Complete! ==="
 echo "Version:             $("${BIN_DIR}/docker-works" version 2>/dev/null || echo "v${VERSION}")"
 echo "Binary:              ${BIN_DIR}/docker-works"
 echo "Configuration:       ${CONFIG_DIR}/config.yaml"
-echo "Enable & start:      systemctl enable --now docker-works"
-echo "Check status & logs: systemctl status docker-works"
-echo "                     journalctl -u docker-works -f"
+if [ "$ROOTLESS" = "1" ]; then
+  echo "Enable & start:      systemctl --user enable --now docker-works"
+  echo "Persist on logout:   sudo loginctl enable-linger ${USER}"
+  echo "Check status & logs: systemctl --user status docker-works"
+  echo "                     journalctl --user -u docker-works -f"
+  if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
+    echo "Note: Add ${BIN_DIR} to your PATH (e.g. export PATH=\"${BIN_DIR}:\$PATH\")"
+  fi
+else
+  echo "Enable & start:      systemctl enable --now docker-works"
+  echo "Check status & logs: systemctl status docker-works"
+  echo "                     journalctl -u docker-works -f"
+fi
 

@@ -23,6 +23,9 @@ A lightweight, zero-dependency GitOps and auto-update daemon for **Docker Compos
 # Install for Docker (Ubuntu, Debian, Fedora)
 curl -fsSL https://raw.githubusercontent.com/indikaimk/docker_works/main/scripts/install.sh | sudo bash
 
+# Or install for Rootless Docker (non-root user, recommended for security)
+curl -fsSL https://raw.githubusercontent.com/indikaimk/docker_works/main/scripts/install.sh | bash
+
 # Or install for Podman
 curl -fsSL https://raw.githubusercontent.com/indikaimk/docker_works/main/scripts/install.sh | sudo bash -s -- --runtime podman
 ```
