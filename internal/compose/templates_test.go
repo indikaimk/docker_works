@@ -15,9 +15,9 @@ func TestRenderTemplatesPrometheusExample(t *testing.T) {
 	workDir := t.TempDir()
 
 	varsYAML := `
-ericsson_dcn:
-  - hostname: "dcn-01.example.com:9100"
-  - hostname: "dcn-02.example.com:9100"
+datacenter_switches:
+  - hostname: "switch-01.example.com:9100"
+  - hostname: "switch-02.example.com:9100"
 `
 	if err := os.WriteFile(filepath.Join(workDir, "vars.yaml"), []byte(varsYAML), 0644); err != nil {
 		t.Fatal(err)
@@ -27,10 +27,10 @@ ericsson_dcn:
   - job_name: "prometheus"
     static_configs:
       - targets: ["127.0.0.1:9090"]
-  - job_name: "Ericsson DCN"
+  - job_name: "Datacenter Switches"
     static_configs:
       - targets:
-        {{- range .ericsson_dcn }}
+        {{- range .datacenter_switches }}
         - {{ .hostname }}
         {{- end }}
 `
@@ -66,7 +66,7 @@ ericsson_dcn:
 		t.Fatalf("failed to read rendered prometheus.yml: %v", err)
 	}
 
-	for _, want := range []string{"- dcn-01.example.com:9100", "- dcn-02.example.com:9100"} {
+	for _, want := range []string{"- switch-01.example.com:9100", "- switch-02.example.com:9100"} {
 		if !strings.Contains(string(rendered), want) {
 			t.Errorf("expected %q in rendered output:\n%s", want, string(rendered))
 		}

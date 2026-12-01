@@ -259,6 +259,19 @@ func (c *Config) loadAppsDir(configDir string) error {
 	return nil
 }
 
+// DefaultStateDir returns the default state directory based on whether the process runs as root.
+func DefaultStateDir() string {
+	if os.Geteuid() != 0 {
+		if xdg := os.Getenv("XDG_DATA_HOME"); xdg != "" {
+			return filepath.Join(xdg, "docker-works")
+		}
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			return filepath.Join(home, ".local", "share", "docker-works")
+		}
+	}
+	return "/var/lib/docker-works"
+}
+
 func (c *Config) applyDefaults(configDir string) {
 	if c.Server.Listen == "" {
 		c.Server.Listen = "127.0.0.1:8080"
@@ -283,7 +296,7 @@ func (c *Config) applyDefaults(configDir string) {
 		}
 	}
 	if c.Defaults.StateDir == "" {
-		c.Defaults.StateDir = "/var/lib/docker-works"
+		c.Defaults.StateDir = DefaultStateDir()
 	}
 	if c.Defaults.HealthCheckTimeout <= 0 {
 		c.Defaults.HealthCheckTimeout = 60 * time.Second

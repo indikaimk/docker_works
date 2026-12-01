@@ -33,7 +33,7 @@ apps:
 | Pattern | Jinja2 | Go `text/template` |
 | :--- | :--- | :--- |
 | Variable | `{{ item.hostname }}` | `{{ .hostname }}` (inside `range`) or `{{ .var_name }}` |
-| Loop | `{% for item in ericsson_dcn %}...{% endfor %}` | `{{- range .ericsson_dcn }}...{{- end }}` |
+| Loop | `{% for item in datacenter_switches %}...{% endfor %}` | `{{- range .datacenter_switches }}...{{- end }}` |
 | Conditional | `{% if env == "prod" %}...{% endif %}` | `{{- if eq .env "prod" }}...{{- end }}` |
 | Default value | `{{ port \| default(8080) }}` | `{{ default 8080 .port }}` |
 
@@ -42,9 +42,9 @@ apps:
 With `vars.yaml`:
 
 ```yaml
-ericsson_dcn:
-  - hostname: "dcn-01.example.com:9100"
-  - hostname: "dcn-02.example.com:9100"
+datacenter_switches:
+  - hostname: "switch-01.example.com:9100"
+  - hostname: "switch-02.example.com:9100"
 ```
 
 And `prometheus.yml.tmpl`:
@@ -54,10 +54,10 @@ scrape_configs:
   - job_name: "prometheus"
     static_configs:
       - targets: ["127.0.0.1:9090"]
-  - job_name: "Ericsson DCN"
+  - job_name: "Datacenter Switches"
     static_configs:
       - targets:
-        {{- range .ericsson_dcn }}
+        {{- range .datacenter_switches }}
         - {{ .hostname }}
         {{- end }}
 ```

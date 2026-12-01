@@ -14,6 +14,13 @@ Detects your CPU architecture, installs the binary, creates `/etc/docker-works/c
     curl -fsSL https://raw.githubusercontent.com/indikaimk/docker_works/main/scripts/install.sh | sudo bash
     ```
 
+=== "Docker (Rootless)"
+
+    ```bash
+    # Run as your regular non-root user (auto-enables --rootless when run without sudo)
+    curl -fsSL https://raw.githubusercontent.com/indikaimk/docker_works/main/scripts/install.sh | bash
+    ```
+
 === "Podman"
 
     ```bash
@@ -24,6 +31,7 @@ Available installer flags (passed after `bash -s --`):
 
 - `--version <ver>` (`-v`): Install a specific release version (default: latest).
 - `--runtime <docker|podman>` (`-r`): Select container runtime (auto-detected if `docker` is missing and `podman` is present).
+- `--rootless` (`--user`): Install as the current non-root user (`~/.local/bin`, `~/.config/docker-works`, `~/.local/share/docker-works`, and `systemd --user`).
 - `--skip-docker`: Skip host container runtime & Compose prerequisite checks.
 - `--build`: Force building from local source (requires Go).
 
@@ -63,6 +71,29 @@ sudo systemctl enable --now docker-works
 # 4. Stream logs
 journalctl -u docker-works -f
 ```
+
+## Rootless Docker (Recommended for Security)
+
+Running both **Rootless Docker** (`dockerd-rootless`) and **`docker-works`** as an unprivileged user ensures neither the containers nor the GitOps daemon hold host `root` privileges.
+
+1. Ensure Docker CE, `docker-ce-rootless-extras`, and `uidmap` (or `shadow-utils` on Fedora) are installed on the host.
+2. Run the installer as your non-root user:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/indikaimk/docker_works/main/scripts/install.sh | bash -s -- --rootless
+   ```
+
+3. Enable lingering (so user services keep running after logout) and start the user service:
+
+   ```bash
+   sudo loginctl enable-linger "$USER"
+   systemctl --user enable --now docker-works
+   journalctl --user -u docker-works -f
+   ```
+
+!!! note "Privileged Ports (< 1024)"
+    If your rootless containers bind ports `80` or `443`, allow unprivileged port binding on the host:
+    `sudo sysctl -w net.ipv4.ip_unprivileged_port_start=0` (persist in `/etc/sysctl.d/99-rootless.conf`).
 
 !!! tip "Running with Podman?"
     See the [Podman Guide](podman.md) for both rootful (`docker-works-podman.service`) and rootless (`docker-works-podman-user.service`) systemd unit instructions.

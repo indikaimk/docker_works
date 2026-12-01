@@ -3,13 +3,108 @@ set -euo pipefail
 
 # DockerWorks - Automated Docker & Docker Compose Installer
 # Supported distributions: Ubuntu, Debian, Fedora
+#
+# Usage:
+#   sudo bash setup-docker.sh           # Install system-wide (rootful) Docker CE
+#   bash setup-docker.sh --rootless     # Configure Rootless Docker for current user
+
+ROOTLESS="${ROOTLESS:-0}"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --rootless|--user)
+      ROOTLESS=1
+      shift
+      ;;
+    -h|--help)
+      echo "DockerWorks: Host Docker & Compose Setup"
+      echo ""
+      echo "Usage:"
+      echo "  sudo bash setup-docker.sh           Install system-wide Docker CE & Compose plugin"
+      echo "  bash setup-docker.sh --rootless     Configure Rootless Docker for the current non-root user"
+      exit 0
+      ;;
+    *)
+      echo "Warning: Unknown option '$1' ignored"
+      shift
+      ;;
+  esac
+done
 
 echo "=========================================================="
 echo " DockerWorks: Host Docker & Compose Setup"
 echo "=========================================================="
 
+setup_rootless_docker() {
+  if [ "$EUID" -eq 0 ]; then
+    echo "Error: --rootless must be run as a non-root user (do not use sudo)."
+    exit 1
+  fi
+
+  local runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  local rootless_sock="${runtime_dir}/docker.sock"
+
+  if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>&1; then
+    echo "Error: Docker CLI and 'docker compose' plugin must be installed on the host first."
+    echo "Install them with rootful packages (without needing to run rootful dockerd), e.g.:"
+    echo "  sudo bash $0"
+    exit 1
+  fi
+
+  if DOCKER_HOST="unix://${rootless_sock}" docker info >/dev/null 2>&1; then
+    echo "✓ Rootless Docker is already running at unix://${rootless_sock}."
+    return 0
+  fi
+
+  local setuptool=""
+  if command -v dockerd-rootless-setuptool.sh >/dev/null 2>&1; then
+    setuptool="dockerd-rootless-setuptool.sh"
+  elif [ -x "/usr/bin/dockerd-rootless-setuptool.sh" ]; then
+    setuptool="/usr/bin/dockerd-rootless-setuptool.sh"
+  fi
+
+  if [ -z "$setuptool" ]; then
+    echo "Error: dockerd-rootless-setuptool.sh was not found."
+    echo "Please install rootless prerequisites as root, e.g.:"
+    echo "  Ubuntu/Debian: sudo apt-get install -y uidmap docker-ce-rootless-extras"
+    echo "  Fedora:        sudo dnf install -y shadow-utils docker-ce-rootless-extras"
+    exit 1
+  fi
+
+  if ! command -v newuidmap >/dev/null 2>&1 || ! command -v newgidmap >/dev/null 2>&1; then
+    echo "Error: 'uidmap' (newuidmap/newgidmap) is required for Rootless Docker."
+    echo "Please install it as root:"
+    echo "  Ubuntu/Debian: sudo apt-get install -y uidmap"
+    echo "  Fedora:        sudo dnf install -y shadow-utils"
+    exit 1
+  fi
+
+  echo "Configuring Rootless Docker via ${setuptool}..."
+  "$setuptool" install
+
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user enable --now docker || true
+  fi
+
+  if command -v loginctl >/dev/null 2>&1; then
+    loginctl enable-linger "$USER" 2>/dev/null || \
+      echo "Note: Run 'sudo loginctl enable-linger $USER' so rootless containers persist after logout."
+  fi
+
+  if DOCKER_HOST="unix://${rootless_sock}" docker info >/dev/null 2>&1; then
+    echo "✓ Rootless Docker is active at unix://${rootless_sock}."
+  else
+    echo "Warning: Rootless Docker setup finished, but socket unix://${rootless_sock} is not responding yet."
+    echo "Try: systemctl --user restart docker"
+  fi
+}
+
+if [ "$ROOTLESS" = "1" ]; then
+  setup_rootless_docker
+  exit 0
+fi
+
 if [ "$EUID" -ne 0 ]; then
-  echo "Error: This script must be run as root (e.g. using sudo)."
+  echo "Error: This script must be run as root (e.g. using sudo), or pass --rootless."
   exit 1
 fi
 

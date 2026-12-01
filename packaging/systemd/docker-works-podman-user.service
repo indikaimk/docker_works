@@ -16,6 +16,9 @@ RestartSec=5s
 LimitNOFILE=65536
 TimeoutStopSec=30s
 
+# Security hardening (user service; NoNewPrivileges omitted so rootless podman can invoke newuidmap/newgidmap)
+PrivateTmp=true
+
 # Logging
 StandardOutput=journal
 StandardError=journal
