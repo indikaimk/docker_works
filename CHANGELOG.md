@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-01
+
+### Added
+- **Rootless Docker & Non-Root Mode**: Added `docker-works-user.service` for Rootless Docker (`DOCKER_HOST=unix://%t/docker.sock`), automatic non-root defaults in `findDefaultConfig` (`~/.config/docker-works/config.yaml`) and `DefaultStateDir()` (`~/.local/share/docker-works`), and `--rootless`/`--user` support in `scripts/install.sh` (auto-enabled when run without `sudo`) and `scripts/setup-docker.sh`.
+- **Documentation**: Added Rootless Docker installation and setup instructions to `README.md` and `docs/getting-started.md`.
+
+### Security
+- **Systemd Service Hardening**: Added `NoNewPrivileges=true`, `PrivateTmp=true`, `ProtectSystem=full`, `ProtectKernelTunables=true`, `ProtectKernelModules=true`, `ProtectControlGroups=true`, `RestrictSUIDSGID=true`, and `LockPersonality=true` to system units (with `ReadWritePaths` for Podman Quadlet units) and `PrivateTmp=true` / `NoNewPrivileges=true` to user units as appropriate.
+
 ## [0.7.0] - 2026-11-27
 
 ### Added
