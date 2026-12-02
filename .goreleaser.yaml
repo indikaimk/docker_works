@@ -33,6 +33,7 @@ archives:
       - LICENSE.txt
       - examples/config.example.yaml
       - packaging/systemd/docker-works.service
+      - packaging/systemd/docker-works-user.service
       - packaging/systemd/docker-works-podman.service
       - packaging/systemd/docker-works-podman-user.service
       - scripts/setup-docker.sh
@@ -53,6 +54,12 @@ nfpms:
     contents:
       - src: packaging/systemd/docker-works.service
         dst: /etc/systemd/system/docker-works.service
+      - src: packaging/systemd/docker-works-podman.service
+        dst: /etc/systemd/system/docker-works-podman.service
+      - src: packaging/systemd/docker-works-user.service
+        dst: /etc/systemd/user/docker-works.service
+      - src: packaging/systemd/docker-works-podman-user.service
+        dst: /etc/systemd/user/docker-works-podman.service
       - src: packaging/systemd/docker-works-podman.service
         dst: /usr/local/share/docker-works/docker-works-podman.service
       - src: packaging/systemd/docker-works-podman-user.service
