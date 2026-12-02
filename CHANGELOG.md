@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-02
+
+### Added
+- **Dry-Run & Migration Mode**: Added `--dry-run` to `docker-works sync` and `docker-works daemon`, plus `defaults.dry_run` and per-app `apps[].dry_run` for gradual migration. Stages Git/OCI bundles into a temporary directory, validates SOPS decryption and Go template rendering, logs planned Compose/Quadlet commands without mutating containers or `state.json`, and records `dry_run` Prometheus metrics.
+- **Documentation**: Added [Dry-Run & Migration](docs/dry-run.md) and documented Podman system vs. user mode best practices (including `.deb`/`.rpm` rootless steps) in [docs/podman.md](docs/podman.md).
+
 ## [0.8.0] - 2026-12-01
 
 ### Added
