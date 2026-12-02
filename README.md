@@ -43,6 +43,7 @@ sudo systemctl enable --now docker-works
 
 - [Getting Started](https://indikaimk.github.io/docker_works/getting-started/) — Installer options, `.deb`/`.rpm` packages, and binary downloads
 - [Configuration Reference](https://indikaimk.github.io/docker_works/configuration/) — Full `config.yaml` schema and examples
+- [Monorepo Best Practices](https://indikaimk.github.io/docker_works/monorepos/) — Structuring multi-app Git repositories with `defaults.git` and `config_git`
 - [Gitless Mode (OCI)](https://indikaimk.github.io/docker_works/gitless/) — Deploy Compose/Quadlet bundles from OCI registries without Git
 - [Secrets Management (SOPS)](https://indikaimk.github.io/docker_works/secrets/) — Encrypted `.env` and config files with `age` or AWS KMS
 - [Templates (Go)](https://indikaimk.github.io/docker_works/templating/) — Render config files from YAML/JSON vars with `text/template`
