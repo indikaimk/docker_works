@@ -109,6 +109,7 @@ func runDaemon(args []string) {
 	fs := flag.NewFlagSet("daemon", flag.ExitOnError)
 	configPath := fs.String("config", "", "Path to configuration file")
 	logLevel := fs.String("log-level", "info", "Log level (debug, info, warn, error)")
+	dryRun := fs.Bool("dry-run", false, "Run in shadow/dry-run mode without mutating containers or state")
 	_ = fs.Parse(args)
 
 	logger := setupLogger(*logLevel)
@@ -129,8 +130,8 @@ func runDaemon(args []string) {
 	gitSyncer := gitops.NewSyncer(runner, logger)
 	regChecker := registry.NewRemoteChecker(logger)
 
-	logger.Info("Starting DockerWorks daemon", "version", Version)
-	if err := engine.RunWithConfigSync(ctx, cfg, composeSvc, gitSyncer, regChecker, logger); err != nil {
+	logger.Info("Starting DockerWorks daemon", "version", Version, "dry_run", *dryRun)
+	if err := engine.RunWithConfigSync(ctx, cfg, composeSvc, gitSyncer, regChecker, logger, *dryRun); err != nil {
 		logger.Error("Daemon encountered error", "error", err)
 		os.Exit(1)
 	}
@@ -141,6 +142,7 @@ func runSync(args []string) {
 	configPath := fs.String("config", "", "Path to configuration file")
 	appName := fs.String("app", "", "Target application name (all if not specified)")
 	logLevel := fs.String("log-level", "info", "Log level (debug, info, warn, error)")
+	dryRun := fs.Bool("dry-run", false, "Stage and validate without mutating running containers or state")
 	_ = fs.Parse(args)
 
 	logger := setupLogger(*logLevel)
@@ -170,6 +172,7 @@ func runSync(args []string) {
 	}
 
 	eng := engine.NewEngine(cfg, composeSvc, gitSyncer, regChecker, logger)
+	eng.SetDryRun(*dryRun)
 
 	if *appName != "" {
 		logger.Info("Triggering manual sync", "app", *appName)

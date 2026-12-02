@@ -105,13 +105,16 @@ func RunWithConfigSync(
 	gitSyncer *gitops.Syncer,
 	regChecker registry.DigestChecker,
 	logger *slog.Logger,
+	dryRun bool,
 ) error {
 	if logger == nil {
 		logger = slog.Default()
 	}
 
 	if bootstrapCfg.ConfigGit == nil {
-		return NewEngine(bootstrapCfg, composeSvc, gitSyncer, regChecker, logger).Start(ctx)
+		eng := NewEngine(bootstrapCfg, composeSvc, gitSyncer, regChecker, logger)
+		eng.SetDryRun(dryRun)
+		return eng.Start(ctx)
 	}
 
 	syncer := NewConfigSyncer(bootstrapCfg, gitSyncer, logger)
@@ -128,6 +131,7 @@ func RunWithConfigSync(
 		engCtx, engCancel := context.WithCancel(ctx)
 		done := make(chan error, 1)
 		eng := NewEngine(cfg, composeSvc, gitSyncer, regChecker, logger)
+		eng.SetDryRun(dryRun)
 		go func() {
 			done <- eng.Start(engCtx)
 		}()

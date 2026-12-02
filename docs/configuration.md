@@ -64,6 +64,7 @@ apps:
 | `state_dir` | `string` | `"/var/lib/docker-works"` | Directory for `state.json` and default app `work_dir` paths. |
 | `health_check_timeout` | `duration` | `"60s"` | Maximum time to wait for containers to report healthy after `up`. |
 | `auto_rollback` | `bool` | `true` | Automatically roll back on failed health checks. |
+| `dry_run` | `bool` | `false` | Default shadow/dry-run mode across apps (see [Dry-Run & Migration](dry-run.md)). |
 
 ### `config_git` *(Self-Config GitOps & Hot Reload)*
 
@@ -109,6 +110,7 @@ Each app must specify at least one watcher (`git` or `registry`) and a unique `n
 | `auto_prune` | `bool` | `false` | Runs `<runtime> image prune -f` after a healthy deployment. |
 | `health_check_timeout` | `duration` | `defaults.health_check_timeout` | Per-app override for health check timeout. |
 | `auto_rollback` | `bool` | `defaults.auto_rollback` | Per-app override for automatic rollback. |
+| `dry_run` | `bool` | `defaults.dry_run` | Per-app override for dry-run / shadow mode (see [Dry-Run & Migration](dry-run.md)). |
 
 #### `apps[].git`
 

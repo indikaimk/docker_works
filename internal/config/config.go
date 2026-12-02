@@ -55,6 +55,7 @@ type DefaultsConfig struct {
 	StateDir             string        `yaml:"state_dir"`
 	HealthCheckTimeout   time.Duration `yaml:"health_check_timeout"`
 	AutoRollback         *bool         `yaml:"auto_rollback"`
+	DryRun               bool          `yaml:"dry_run"`
 }
 
 func (d *DefaultsConfig) IsAutoRollbackEnabled() bool {
@@ -82,6 +83,7 @@ type AppConfig struct {
 	AutoPrune          bool             `yaml:"auto_prune"`
 	HealthCheckTimeout time.Duration    `yaml:"health_check_timeout"`
 	AutoRollback       *bool            `yaml:"auto_rollback"`
+	DryRun             *bool            `yaml:"dry_run"`
 }
 
 type QuadletConfig struct {
@@ -109,6 +111,13 @@ func (a *AppConfig) IsEnabled() bool {
 func (a *AppConfig) IsAutoRollbackEnabled(defaultVal bool) bool {
 	if a.AutoRollback != nil {
 		return *a.AutoRollback
+	}
+	return defaultVal
+}
+
+func (a *AppConfig) IsDryRun(defaultVal bool) bool {
+	if a.DryRun != nil {
+		return *a.DryRun
 	}
 	return defaultVal
 }
@@ -373,6 +382,10 @@ func (c *Config) applyDefaults(configDir string) {
 
 		if app.AutoRollback == nil {
 			app.AutoRollback = c.Defaults.AutoRollback
+		}
+		if app.DryRun == nil {
+			dr := c.Defaults.DryRun
+			app.DryRun = &dr
 		}
 
 		if app.Git != nil {

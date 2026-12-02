@@ -51,6 +51,54 @@ type Engine struct {
 	stateMu  sync.Mutex
 	state    EngineState
 	stateDir string
+	dryRun   bool
+}
+
+func (e *Engine) SetDryRun(dryRun bool) {
+	e.dryRun = dryRun
+}
+
+func (e *Engine) isDryRun(app *config.AppConfig) bool {
+	return e.dryRun || app.IsDryRun(e.cfg.Defaults.DryRun)
+}
+
+func (e *Engine) dryRunDeploy(ctx context.Context, app *config.AppConfig, trigger string) error {
+	stageDir, err := os.MkdirTemp("", "docker-works-dryrun-*")
+	if err != nil {
+		return fmt.Errorf("failed to create dry-run staging dir: %w", err)
+	}
+	defer os.RemoveAll(stageDir)
+
+	stagedApp := *app
+	stagedApp.WorkDir = stageDir
+
+	if app.Git != nil {
+		if _, err := e.gitSyncer.Sync(ctx, stageDir, app.Git); err != nil {
+			return fmt.Errorf("dry-run git sync failed: %w", err)
+		}
+	} else if app.OCI != nil {
+		puller, ok := e.registryChecker.(registry.ArtifactPuller)
+		if !ok {
+			return fmt.Errorf("registry checker does not support OCI artifact pulling")
+		}
+		if _, err := puller.PullArtifact(ctx, app.OCI.Artifact, app.OCI.Auth, stageDir); err != nil {
+			return fmt.Errorf("dry-run OCI artifact pull failed: %w", err)
+		}
+	} else if info, statErr := os.Stat(app.WorkDir); statErr == nil && info.IsDir() {
+		// Registry-only app: use existing WorkDir read-only for DryRunDeploy if no Git/OCI source
+		stagedApp.WorkDir = app.WorkDir
+	}
+
+	effectiveApp := appWithEffectiveWorkDir(&stagedApp)
+	start := time.Now()
+	err = e.composeService.DryRunDeploy(ctx, effectiveApp, e.cfg.Defaults.ComposeCommand)
+	dur := time.Since(start)
+	if err != nil {
+		e.metrics.RecordDeploy(app.Name, trigger, "dry_run_failure", dur)
+		return err
+	}
+	e.metrics.RecordDeploy(app.Name, trigger, "dry_run", dur)
+	return nil
 }
 
 func NewEngine(
@@ -183,6 +231,14 @@ func (e *Engine) CheckAndDeployGit(ctx context.Context, app *config.AppConfig) (
 
 	e.logger.Info("New Git commit detected", "app", app.Name, "old", appState.LastGitCommit, "new", remoteCommit)
 
+	if e.isDryRun(app) {
+		e.logger.Info("[DRY-RUN] Would deploy Git commit", "app", app.Name, "commit", remoteCommit)
+		if err := e.dryRunDeploy(ctx, app, "git"); err != nil {
+			return false, fmt.Errorf("dry-run deployment failed: %w", err)
+		}
+		return false, nil
+	}
+
 	previousCommit := appState.LastGitCommit
 
 	// Clone/sync the Git repository into app.WorkDir, and run deploy from app.WorkDir/<git.path>.
@@ -289,6 +345,14 @@ func (e *Engine) CheckAndDeployRegistry(ctx context.Context, app *config.AppConf
 		return false, nil
 	}
 
+	if e.isDryRun(app) {
+		e.logger.Info("[DRY-RUN] Would redeploy after image digest change", "app", app.Name, "images", changedImages)
+		if err := e.dryRunDeploy(ctx, app, "registry"); err != nil {
+			return false, fmt.Errorf("dry-run registry deployment failed: %w", err)
+		}
+		return false, nil
+	}
+
 	// Deploy compose
 	deployApp := appWithEffectiveWorkDir(app)
 	deployStart := time.Now()
@@ -371,6 +435,14 @@ func (e *Engine) CheckAndDeployOCI(ctx context.Context, app *config.AppConfig) (
 	}
 
 	e.logger.Info("New OCI artifact digest detected", "app", app.Name, "artifact", app.OCI.Artifact, "old", appState.LastOCIDigest, "new", remoteDigest)
+
+	if e.isDryRun(app) {
+		e.logger.Info("[DRY-RUN] Would deploy OCI artifact", "app", app.Name, "artifact", app.OCI.Artifact, "digest", remoteDigest)
+		if err := e.dryRunDeploy(ctx, app, "oci"); err != nil {
+			return false, fmt.Errorf("dry-run OCI deployment failed: %w", err)
+		}
+		return false, nil
+	}
 	previousDigest := appState.LastOCIDigest
 
 	pulledDigest, err := puller.PullArtifact(ctx, app.OCI.Artifact, app.OCI.Auth, app.WorkDir)
@@ -446,6 +518,11 @@ func (e *Engine) SyncApp(ctx context.Context, appName string) error {
 	lock := e.appLocks[appName]
 	lock.Lock()
 	defer lock.Unlock()
+
+	if e.isDryRun(targetApp) {
+		e.logger.Info("[DRY-RUN] Starting dry-run sync", "app", appName)
+		return e.dryRunDeploy(ctx, targetApp, "manual")
+	}
 
 	appState := e.getAppState(appName)
 	// Clear any previous failure block on manual sync

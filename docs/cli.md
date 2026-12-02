@@ -18,6 +18,7 @@ docker-works daemon --config /etc/docker-works/config.yaml --log-level info
 | :--- | :--- | :--- |
 | `--config` | *(auto-discovered)* | Path to YAML configuration file. |
 | `--log-level` | `info` | Log level: `debug`, `info`, `warn`, `error`. |
+| `--dry-run` | `false` | Run in shadow/dry-run mode without mutating containers or state. |
 
 ### `sync`
 
@@ -36,6 +37,7 @@ docker-works sync --config /etc/docker-works/config.yaml
 | `--config` | *(auto-discovered)* | Path to YAML configuration file. |
 | `--app` | `""` | Target application name (all enabled apps if omitted). |
 | `--log-level` | `info` | Log level: `debug`, `info`, `warn`, `error`. |
+| `--dry-run` | `false` | Stage and validate without mutating running containers or state. |
 
 ### `doctor`
 

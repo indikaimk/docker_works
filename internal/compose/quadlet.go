@@ -548,3 +548,36 @@ func (s *Service) rollbackQuadlet(ctx context.Context, app *config.AppConfig) er
 	s.logger.Info("Quadlet rollback completed and active", "app", app.Name)
 	return nil
 }
+
+func (s *Service) dryRunQuadlet(app *config.AppConfig) error {
+	plan, err := resolveQuadletPlan(app)
+	if err != nil {
+		return err
+	}
+
+	userMode := app.Quadlet.IsUserMode()
+	if app.Hooks.PreDeploy != "" {
+		s.logger.Info("[DRY-RUN] Would run pre_deploy hook", "app", app.Name, "hook", app.Hooks.PreDeploy)
+	}
+	for _, img := range plan.images {
+		s.logger.Info("[DRY-RUN] Would pull quadlet image", "app", app.Name, "command", "podman pull "+img)
+	}
+	s.logger.Info("[DRY-RUN] Would sync quadlet files", "app", app.Name, "target_dir", filepath.Join(app.Quadlet.Dir, app.Name), "files", len(plan.quadletFiles))
+	if len(plan.timerFiles) > 0 {
+		s.logger.Info("[DRY-RUN] Would sync timer files", "app", app.Name, "target_dir", app.Quadlet.SystemdDir, "timers", plan.timers)
+	}
+	s.logger.Info("[DRY-RUN] Would reload systemd", "app", app.Name, "command", "systemctl "+strings.Join(systemctlArgs(userMode, "daemon-reload"), " "))
+	if len(plan.services) > 0 {
+		s.logger.Info("[DRY-RUN] Would restart quadlet services", "app", app.Name, "command", "systemctl "+strings.Join(systemctlArgs(userMode, append([]string{"restart"}, plan.services...)...), " "))
+	}
+	if len(plan.timers) > 0 {
+		s.logger.Info("[DRY-RUN] Would enable and restart timers", "app", app.Name, "command", "systemctl "+strings.Join(systemctlArgs(userMode, append([]string{"enable", "--now"}, plan.timers...)...), " "))
+	}
+	if app.Hooks.PostDeploy != "" {
+		s.logger.Info("[DRY-RUN] Would run post_deploy hook", "app", app.Name, "hook", app.Hooks.PostDeploy)
+	}
+	if app.AutoPrune {
+		s.logger.Info("[DRY-RUN] Would prune unused container images", "app", app.Name, "command", "podman image prune -f")
+	}
+	return nil
+}
