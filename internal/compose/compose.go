@@ -423,3 +423,43 @@ func (s *Service) Deploy(ctx context.Context, app *config.AppConfig, composeCmd 
 	s.logger.Info("Deployment successfully finished", "app", app.Name)
 	return nil
 }
+
+// DryRunDeploy validates SOPS decryption and Go template rendering inside app.WorkDir
+// and logs the exact commands that would be executed without modifying running containers.
+func (s *Service) DryRunDeploy(ctx context.Context, app *config.AppConfig, composeCmd string) error {
+	if err := os.MkdirAll(app.WorkDir, 0755); err != nil {
+		return fmt.Errorf("failed to create staging workdir %s: %w", app.WorkDir, err)
+	}
+
+	if err := s.decryptSopsFiles(ctx, app); err != nil {
+		return err
+	}
+	if err := s.renderTemplates(app); err != nil {
+		return err
+	}
+
+	if app.Mode == config.ModeQuadlet {
+		return s.dryRunQuadlet(app)
+	}
+
+	bin, baseArgs := s.getBinaryAndBaseArgs(composeCmd)
+	formatCmd := func(subCmd string, extra ...string) string {
+		args := append(append([]string{}, baseArgs...), buildComposeArgs(app.ComposeFiles, app.EnvFiles, subCmd, extra...)...)
+		return bin + " " + strings.Join(args, " ")
+	}
+
+	if app.Hooks.PreDeploy != "" {
+		s.logger.Info("[DRY-RUN] Would run pre_deploy hook", "app", app.Name, "hook", app.Hooks.PreDeploy)
+	}
+	s.logger.Info("[DRY-RUN] Would execute compose pull", "app", app.Name, "command", formatCmd("pull"))
+	s.logger.Info("[DRY-RUN] Would execute compose up", "app", app.Name, "command", formatCmd("up", "-d", "--remove-orphans"))
+	s.logger.Info("[DRY-RUN] Would poll health", "app", app.Name, "command", formatCmd("ps", "--format", "json"), "timeout", app.HealthCheckTimeout)
+	if app.Hooks.PostDeploy != "" {
+		s.logger.Info("[DRY-RUN] Would run post_deploy hook", "app", app.Name, "hook", app.Hooks.PostDeploy)
+	}
+	if app.AutoPrune {
+		s.logger.Info("[DRY-RUN] Would prune unused container images", "app", app.Name, "command", bin+" image prune -f")
+	}
+
+	return nil
+}

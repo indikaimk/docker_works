@@ -342,3 +342,48 @@ func TestEngineCheckAndDeployOCI(t *testing.T) {
 		t.Errorf("expected no-op on unchanged digest, deployed=%v, err=%v", deployedAgain, err)
 	}
 }
+
+func TestEngineDryRunDoesNotMutateContainersOrState(t *testing.T) {
+	runner := &mockRunner{}
+	composeSvc := compose.NewService(runner, nil)
+	gitSyncer := gitops.NewSyncer(runner, nil)
+	regChecker := &mockRegistryChecker{digest: "sha256:111"}
+
+	tempDir := t.TempDir()
+	cfg := &config.Config{
+		Defaults: config.DefaultsConfig{
+			StateDir:       tempDir,
+			ComposeCommand: "docker compose",
+			DryRun:         true,
+		},
+		Apps: []config.AppConfig{
+			{
+				Name:    "dryrun-app",
+				WorkDir: tempDir + "/app",
+				Git: &config.GitConfig{
+					Repo:         "https://github.com/test/repo.git",
+					Branch:       "main",
+					PollInterval: time.Minute,
+				},
+			},
+		},
+	}
+
+	eng := NewEngine(cfg, composeSvc, gitSyncer, regChecker, nil)
+	deployed, err := eng.CheckAndDeployGit(context.Background(), &cfg.Apps[0])
+	if err != nil || deployed {
+		t.Fatalf("expected dry-run to return deployed=false, err=nil; got deployed=%v, err=%v", deployed, err)
+	}
+
+	// Ensure no compose up/pull/down/prune commands were executed
+	for _, cmd := range runner.commands {
+		if strings.Contains(cmd, "compose") || strings.Contains(cmd, "systemctl") || strings.Contains(cmd, "prune") {
+			t.Errorf("dry-run should not execute mutating command: %s", cmd)
+		}
+	}
+
+	// Ensure state.json was not updated with LastGitCommit
+	if st := eng.getAppState("dryrun-app"); st.LastGitCommit != "" {
+		t.Errorf("expected empty LastGitCommit in dry-run, got %q", st.LastGitCommit)
+	}
+}
