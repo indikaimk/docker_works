@@ -314,6 +314,51 @@ config_git:
 	}
 }
 
+func TestDefaultsGitInheritance(t *testing.T) {
+	tempDir := t.TempDir()
+	cfgPath := filepath.Join(tempDir, "monorepo.yaml")
+
+	yamlContent := `
+defaults:
+  git:
+    repo: "https://gitlab.example.com/team/monorepo.git"
+    branch: "production"
+    poll_interval: "90s"
+    auth:
+      token: "shared-token"
+
+apps:
+  - name: "prom-nfv-a1"
+    git:
+      path: "docker-works-apps/prom-nfv-a1"
+  - name: "prom-nfv-a2"
+    git:
+      path: "docker-works-apps/prom-nfv-a2"
+      branch: "staging"
+`
+	if err := os.WriteFile(cfgPath, []byte(yamlContent), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("failed to load monorepo config: %v", err)
+	}
+
+	a1 := cfg.Apps[0]
+	if a1.Git.Repo != "https://gitlab.example.com/team/monorepo.git" || a1.Git.Branch != "production" || a1.Git.Auth.Token != "shared-token" {
+		t.Errorf("app1 did not inherit defaults.git properly: %+v", a1.Git)
+	}
+	if a1.Git.PollInterval != 90*time.Second {
+		t.Errorf("expected inherited poll_interval 90s, got %v", a1.Git.PollInterval)
+	}
+
+	a2 := cfg.Apps[1]
+	if a2.Git.Branch != "staging" || a2.Git.Repo != "https://gitlab.example.com/team/monorepo.git" {
+		t.Errorf("app2 branch override or repo inheritance failed: %+v", a2.Git)
+	}
+}
+
 func TestSopsConfigDefaultsAndValidation(t *testing.T) {
 	tempDir := t.TempDir()
 	cfgPath := filepath.Join(tempDir, "sops.yaml")
