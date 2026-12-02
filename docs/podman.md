@@ -47,13 +47,22 @@ When `defaults.runtime: "podman"` is set:
    sudo docker-works doctor --config /etc/docker-works/config.yaml
    ```
 
+## Best Practice: System Mode vs. User Mode
+
+Match `docker-works`'s systemd scope to the privilege level of your Podman containers and Quadlets:
+
+- **Rootless Podman / Quadlets *(Recommended for most apps)* → Run `docker-works` in User Mode (`systemctl --user`):**
+  Running as a non-root user automatically sets `quadlet.user_mode: true`, targets `~/.config/containers/systemd` and `~/.config/systemd/user`, and runs `systemctl --user` inside the same user session as your containers.
+- **Rootful Podman / Quadlets → Run `docker-works` as a System Service (`sudo systemctl`):**
+  Use this only when your containers require `root` (e.g., privileged ports `< 1024` without sysctl tweaks, host device access, or `/etc/containers/systemd`).
+
 ## Rootless Podman (User Service)
 
 1. Enable the user-level Podman socket and lingering so services stay active after logout:
 
    ```bash
    systemctl --user enable --now podman.socket
-   loginctl enable-linger "$USER"
+   sudo loginctl enable-linger "$USER"
    ```
 
 2. Create `~/.config/docker-works/config.yaml` with `runtime: "podman"` and a user-writable `state_dir`:
@@ -69,11 +78,14 @@ When `defaults.runtime: "podman"` is set:
          repo: "https://github.com/myorg/infra.git"
    ```
 
-3. Install `packaging/systemd/docker-works-podman-user.service` (which sets `DOCKER_HOST=unix://%t/podman/podman.sock` and depends on `podman.socket`):
+3. Install `docker-works-podman-user.service` (which sets `DOCKER_HOST=unix://%t/podman/podman.sock` and depends on `podman.socket`):
 
    ```bash
    mkdir -p ~/.config/systemd/user
-   cp packaging/systemd/docker-works-podman-user.service ~/.config/systemd/user/docker-works.service
+   # If installed via .deb / .rpm package:
+   cp /usr/local/share/docker-works/docker-works-podman-user.service ~/.config/systemd/user/docker-works.service
+   # Or from the source repo:
+   # cp packaging/systemd/docker-works-podman-user.service ~/.config/systemd/user/docker-works.service
    systemctl --user daemon-reload
    systemctl --user enable --now docker-works
    ```
