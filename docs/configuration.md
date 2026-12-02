@@ -65,6 +65,7 @@ apps:
 | `health_check_timeout` | `duration` | `"60s"` | Maximum time to wait for containers to report healthy after `up`. |
 | `auto_rollback` | `bool` | `true` | Automatically roll back on failed health checks. |
 | `dry_run` | `bool` | `false` | Default shadow/dry-run mode across apps (see [Dry-Run & Migration](dry-run.md)). |
+| `git` | `object` | `nil` | Default `repo`, `branch`, `path`, `poll_interval`, and `auth` inherited by `apps[].git` (ideal for monorepos). |
 
 ### `config_git` *(Self-Config GitOps & Hot Reload)*
 
@@ -113,6 +114,25 @@ Each app must specify at least one watcher (`git` or `registry`) and a unique `n
 | `dry_run` | `bool` | `defaults.dry_run` | Per-app override for dry-run / shadow mode (see [Dry-Run & Migration](dry-run.md)). |
 
 #### `apps[].git`
+
+Apps inherit any unset `repo`, `branch`, `path`, `poll_interval`, and `auth` fields from `defaults.git` (useful when deploying multiple apps from a single monorepo):
+
+```yaml
+defaults:
+  git:
+    repo: "https://gitlab.example.com/group/monorepo.git"
+    branch: "main"
+    auth:
+      token: "${GITLAB_TOKEN}"
+
+apps:
+  - name: "prom-nfv-a1"
+    git:
+      path: "docker-works-apps/prom-nfv-a1"
+  - name: "prom-nfv-a2"
+    git:
+      path: "docker-works-apps/prom-nfv-a2"
+```
 
 | Field | Type | Default | Description |
 | :--- | :--- | :--- | :--- |

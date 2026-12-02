@@ -56,6 +56,7 @@ type DefaultsConfig struct {
 	HealthCheckTimeout   time.Duration `yaml:"health_check_timeout"`
 	AutoRollback         *bool         `yaml:"auto_rollback"`
 	DryRun               bool          `yaml:"dry_run"`
+	Git                  *GitConfig    `yaml:"git"`
 }
 
 func (d *DefaultsConfig) IsAutoRollbackEnabled() bool {
@@ -389,6 +390,32 @@ func (c *Config) applyDefaults(configDir string) {
 		}
 
 		if app.Git != nil {
+			if c.Defaults.Git != nil {
+				if app.Git.Repo == "" {
+					app.Git.Repo = c.Defaults.Git.Repo
+				}
+				if app.Git.Branch == "" {
+					app.Git.Branch = c.Defaults.Git.Branch
+				}
+				if app.Git.Path == "" {
+					app.Git.Path = c.Defaults.Git.Path
+				}
+				if app.Git.PollInterval <= 0 {
+					app.Git.PollInterval = c.Defaults.Git.PollInterval
+				}
+				if app.Git.Auth.SSHKeyPath == "" {
+					app.Git.Auth.SSHKeyPath = c.Defaults.Git.Auth.SSHKeyPath
+				}
+				if app.Git.Auth.Token == "" {
+					app.Git.Auth.Token = c.Defaults.Git.Auth.Token
+				}
+				if app.Git.Auth.Username == "" {
+					app.Git.Auth.Username = c.Defaults.Git.Auth.Username
+				}
+				if app.Git.Auth.Password == "" {
+					app.Git.Auth.Password = c.Defaults.Git.Auth.Password
+				}
+			}
 			if app.Git.Branch == "" {
 				app.Git.Branch = "main"
 			}
