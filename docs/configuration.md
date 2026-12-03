@@ -132,6 +132,11 @@ apps:
   - name: "prom-nfv-a2"
     git:
       path: "docker-works-apps/prom-nfv-a2"
+  - name: "other-repo-app"
+    git:
+      repo: "https://github.com/myorg/other-app.git"
+      auth:
+        token: "${OTHER_APP_TOKEN}" # Overrides defaults.git.auth.token for this repo
 ```
 
 | Field | Type | Default | Description |
