@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-03
+
+### Added
+- **Monorepo `defaults.git` Inheritance**: Added `defaults.git` (`repo`, `branch`, `path`, `poll_interval`, `auth`) so monorepo apps only need `git.path` while still supporting per-app `git.auth` / `branch` overrides.
+- **Documentation**: Added [Monorepo Best Practices](docs/monorepos.md) and documented per-repo `git.auth` token overrides in [docs/configuration.md](docs/configuration.md).
+
+### Fixed
+- **Systemd User Units in `.deb` / `.rpm` Packages**: Updated `.goreleaser.yaml` to install `docker-works.service` (Rootless Docker) and `docker-works-podman.service` (Rootless Podman) directly into `/etc/systemd/user/`, plus `/etc/systemd/system/docker-works-podman.service`.
+- **Quadlet Subdirectory `./` Path Resolution**: Resolved `./` relative paths relative to each Quadlet unit file's own directory (`filepath.Dir(src)`) when using subdirectory entries in `quadlet.files`.
+
+### Security
+- **`config_git` Webhook Secret Fallback & Template File Modes**: Preserved `bootstrap.Server.WebhookSecret` when remote `config_git` enables `server.enabled: true` without specifying a secret, and added configurable octal `mode` (e.g. `"0600"`) on `templates.files[]`.
+
 ## [0.9.0] - 2026-12-02
 
 ### Added
