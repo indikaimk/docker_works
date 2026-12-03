@@ -24,8 +24,10 @@ func toGitConfig(cg *config.ConfigGitConfig) *config.GitConfig {
 }
 
 func mergeBootstrapFallback(bootstrap, remote *config.Config) *config.Config {
-	if remote.Server.Enabled == false && bootstrap.Server.Enabled {
+	if !remote.Server.Enabled && bootstrap.Server.Enabled {
 		remote.Server = bootstrap.Server
+	} else if remote.Server.WebhookSecret == "" && bootstrap.Server.WebhookSecret != "" {
+		remote.Server.WebhookSecret = bootstrap.Server.WebhookSecret
 	}
 	if (remote.Defaults.StateDir == config.DefaultStateDir() || remote.Defaults.StateDir == "/var/lib/docker-works") && bootstrap.Defaults.StateDir != "" {
 		remote.Defaults.StateDir = bootstrap.Defaults.StateDir

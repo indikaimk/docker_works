@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -159,6 +160,7 @@ type TemplatesConfig struct {
 type TemplateFileSpec struct {
 	Source string `yaml:"source"`
 	Target string `yaml:"target"`
+	Mode   string `yaml:"mode"`
 }
 
 type SopsConfig struct {
@@ -543,6 +545,12 @@ func (c *Config) Validate() error {
 				}
 				if filepath.IsAbs(tf.Target) || strings.Contains(tf.Target, "..") {
 					return fmt.Errorf("app %s templates.files[%d].target %q must be a relative path without '..'", app.Name, j, tf.Target)
+				}
+				if tf.Mode != "" {
+					parsed, err := strconv.ParseUint(tf.Mode, 8, 32)
+					if err != nil || parsed > 0777 {
+						return fmt.Errorf("app %s templates.files[%d].mode %q must be a valid octal file mode (e.g. '0600' or '0644')", app.Name, j, tf.Mode)
+					}
 				}
 			}
 		}

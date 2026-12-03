@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"text/template"
 
@@ -91,7 +92,13 @@ func (s *Service) renderTemplates(app *config.AppConfig) error {
 			return fmt.Errorf("failed to create temp file for %s: %w", tf.Target, err)
 		}
 		tmpPath := tmpFile.Name()
-		if err := tmpFile.Chmod(0644); err != nil {
+		mode := os.FileMode(0644)
+		if tf.Mode != "" {
+			if parsed, err := strconv.ParseUint(tf.Mode, 8, 32); err == nil && parsed <= 0777 {
+				mode = os.FileMode(parsed)
+			}
+		}
+		if err := tmpFile.Chmod(mode); err != nil {
 			_ = tmpFile.Close()
 			_ = os.Remove(tmpPath)
 			return err
