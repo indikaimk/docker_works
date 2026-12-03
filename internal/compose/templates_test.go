@@ -94,3 +94,33 @@ func TestRenderTemplatesMissingKeyFails(t *testing.T) {
 		t.Fatalf("expected error for missing template key, got nil")
 	}
 }
+
+func TestRenderTemplatesCustomMode(t *testing.T) {
+	workDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workDir, "secret.tmpl"), []byte("TOKEN={{ .tok }}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	service := NewService(&mockRunner{}, nil)
+	app := &config.AppConfig{
+		Name:    "secret-tmpl",
+		WorkDir: workDir,
+		Templates: &config.TemplatesConfig{
+			Vars: map[string]any{"tok": "abc"},
+			Files: []config.TemplateFileSpec{
+				{Source: "secret.tmpl", Target: "secret.env", Mode: "0600"},
+			},
+		},
+	}
+
+	if err := service.renderTemplates(app); err != nil {
+		t.Fatalf("renderTemplates failed: %v", err)
+	}
+	info, err := os.Stat(filepath.Join(workDir, "secret.env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0600 {
+		t.Errorf("expected 0600 permissions, got %04o", perm)
+	}
+}

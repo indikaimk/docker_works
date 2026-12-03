@@ -99,3 +99,22 @@ apps:
 		t.Fatalf("expected broken commit to be skipped, changed=%v err=%v", changedSkipped, err)
 	}
 }
+
+func TestMergeBootstrapFallbackPreservesWebhookSecret(t *testing.T) {
+	bootstrap := &config.Config{
+		Server: config.ServerConfig{
+			Enabled:       true,
+			WebhookSecret: "host-secret",
+		},
+	}
+	remote := &config.Config{
+		Server: config.ServerConfig{
+			Enabled: true,
+			Listen:  ":9090",
+		},
+	}
+	merged := mergeBootstrapFallback(bootstrap, remote)
+	if merged.Server.WebhookSecret != "host-secret" {
+		t.Errorf("expected inherited webhook_secret 'host-secret', got %q", merged.Server.WebhookSecret)
+	}
+}

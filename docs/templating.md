@@ -24,6 +24,7 @@ apps:
       files:
         - source: "prometheus.yml.tmpl"
           target: "prometheus.yml"     # Optional (auto-strips .tmpl/.tpl/.gotmpl)
+          mode: "0644"                 # Optional octal permissions (use "0600" for secrets)
 ```
 
 ---
