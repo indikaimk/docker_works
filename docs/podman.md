@@ -78,23 +78,26 @@ Match `docker-works`'s systemd scope to the privilege level of your Podman conta
          repo: "https://github.com/myorg/infra.git"
    ```
 
-3. Install `docker-works-podman-user.service` (which sets `DOCKER_HOST=unix://%t/podman/podman.sock` and depends on `podman.socket`):
+3. Enable and start the user service:
 
-   ```bash
-   mkdir -p ~/.config/systemd/user
-   # If installed via .deb / .rpm package:
-   cp /usr/local/share/docker-works/docker-works-podman-user.service ~/.config/systemd/user/docker-works.service
-   # Or from the source repo:
-   # cp packaging/systemd/docker-works-podman-user.service ~/.config/systemd/user/docker-works.service
-   systemctl --user daemon-reload
-   systemctl --user enable --now docker-works
-   ```
+   - **If installed via `.deb` / `.rpm` package:**
+     ```bash
+     systemctl --user daemon-reload
+     systemctl --user enable --now docker-works-podman
+     ```
+   - **Or if installing the unit manually (e.g. from tarball / source):**
+     ```bash
+     mkdir -p ~/.config/systemd/user
+     cp packaging/systemd/docker-works-podman-user.service ~/.config/systemd/user/docker-works.service
+     systemctl --user daemon-reload
+     systemctl --user enable --now docker-works
+     ```
 
 4. Verify and stream logs:
 
    ```bash
    docker-works doctor --config ~/.config/docker-works/config.yaml
-   journalctl --user -u docker-works -f
+   journalctl --user -u docker-works-podman -f   # or -u docker-works if copied manually
    ```
 
 ## Podman Quadlets (`mode: "quadlet"`)
