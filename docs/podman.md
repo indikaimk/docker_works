@@ -136,7 +136,7 @@ apps:
 
 ### Portable Relative Paths (`./`)
 
-Because Quadlet unit files are copied into `<quadlet.dir>/<app.name>/`, relative paths inside `.container` or `.kube` files would normally fail to resolve against your Git repository. DockerWorks automatically rewrites `./` paths to absolute paths inside `work_dir` for the following directives:
+Because Quadlet unit files are copied into `<quadlet.dir>/<app.name>/`, relative paths inside `.container` or `.kube` files would normally fail to resolve against your Git repository. DockerWorks automatically rewrites `./` paths relative to each Quadlet file's directory (`<work_dir>` or `<work_dir>/<subdir>` when using subdirectory entries in `quadlet.files`) for the following directives:
 
 - `Volume=./<path>:<container_path>[:<options>]`
 - `EnvironmentFile=./<path>` and `EnvironmentFile=-./<path>`

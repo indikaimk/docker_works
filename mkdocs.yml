@@ -46,6 +46,7 @@ nav:
   - Home: index.md
   - Getting Started: getting-started.md
   - Configuration: configuration.md
+  - Monorepo Best Practices: monorepos.md
   - Gitless Mode (OCI): gitless.md
   - Secrets Management: secrets.md
   - Templating: templating.md

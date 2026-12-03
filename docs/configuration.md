@@ -115,7 +115,7 @@ Each app must specify at least one watcher (`git` or `registry`) and a unique `n
 
 #### `apps[].git`
 
-Apps inherit any unset `repo`, `branch`, `path`, `poll_interval`, and `auth` fields from `defaults.git` (useful when deploying multiple apps from a single monorepo):
+Apps inherit any unset `repo`, `branch`, `path`, `poll_interval`, and `auth` fields from `defaults.git` (useful when deploying multiple apps from a single monorepo — see [Monorepo Best Practices](monorepos.md)):
 
 ```yaml
 defaults:
@@ -132,6 +132,11 @@ apps:
   - name: "prom-nfv-a2"
     git:
       path: "docker-works-apps/prom-nfv-a2"
+  - name: "other-repo-app"
+    git:
+      repo: "https://github.com/myorg/other-app.git"
+      auth:
+        token: "${OTHER_APP_TOKEN}" # Overrides defaults.git.auth.token for this repo
 ```
 
 | Field | Type | Default | Description |

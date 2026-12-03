@@ -286,3 +286,39 @@ SeccompProfile=./seccomp.json
 		}
 	}
 }
+
+func TestSyncQuadletFilesSubdirResolvesRelativeToFileDir(t *testing.T) {
+	workDir := t.TempDir()
+	quadletDir := t.TempDir()
+
+	subDir := filepath.Join(workDir, "app1")
+	if err := os.MkdirAll(subDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	srcFile := filepath.Join(subDir, "web.container")
+	if err := os.WriteFile(srcFile, []byte("[Container]\nImage=nginx:alpine\nVolume=./config.yml:/etc/app/config.yml:Z,ro\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	app := &config.AppConfig{
+		Name:    "subdir-app",
+		Mode:    config.ModeQuadlet,
+		WorkDir: workDir,
+		Quadlet: &config.QuadletConfig{
+			Dir: quadletDir,
+		},
+	}
+
+	if err := syncQuadletFiles(app, []string{srcFile}); err != nil {
+		t.Fatalf("syncQuadletFiles failed: %v", err)
+	}
+
+	synced, err := os.ReadFile(filepath.Join(quadletDir, "subdir-app", "web.container"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantLine := "Volume=" + filepath.Join(subDir, "config.yml") + ":/etc/app/config.yml:Z,ro"
+	if !strings.Contains(string(synced), wantLine) {
+		t.Errorf("expected %q in synced file:\n%s", wantLine, string(synced))
+	}
+}

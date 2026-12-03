@@ -316,7 +316,7 @@ func syncQuadletFiles(app *config.AppConfig, files []string) error {
 		if err != nil {
 			return fmt.Errorf("failed to read quadlet file %s: %w", src, err)
 		}
-		resolved := resolveQuadletRelativePaths(string(data), app.WorkDir)
+		resolved := resolveQuadletRelativePaths(string(data), filepath.Dir(src))
 		dst := filepath.Join(targetDir, filepath.Base(src))
 		if err := os.WriteFile(dst, []byte(resolved), 0644); err != nil {
 			return fmt.Errorf("failed to write quadlet file %s: %w", dst, err)
