@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-08
+
+### Added
+- **Blue-Green Deployments with Traefik (`strategy: "blue_green"`)**: Starts the idle color stack (`<app>-blue` / `<app>-green` via `compose -p` with `DOCKER_WORKS_COLOR`), runs SOPS, Go templates, health checks, and optional `pre_cutover` smoke tests before atomically updating Traefik's File Provider YAML (`blue_green.traefik_file`), draining for `drain_timeout`, and tearing down the old color (tracking `active_color` in `state.json`).
+- **File-Based Git Credentials (`token_file` & `password_file`)**: Added `token_file` and `password_file` to `GitAuthConfig` (`apps[].git.auth`, `defaults.git.auth`, `config_git.auth`) so credentials can be read dynamically from `0600` files or systemd `LoadCredential=` paths without restarting `docker-works`.
+- **Documentation**: Added [Blue-Green (Traefik)](docs/blue-green.md) and documented `token_file`/`password_file` in [docs/secrets.md](docs/secrets.md) and [docs/configuration.md](docs/configuration.md).
+
 ## [0.10.0] - 2026-12-03
 
 ### Added
