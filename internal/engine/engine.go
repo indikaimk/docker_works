@@ -23,6 +23,7 @@ type AppState struct {
 	LastFailedCommit    string            `json:"last_failed_commit,omitempty"`
 	LastOCIDigest       string            `json:"last_oci_digest,omitempty"`
 	LastFailedOCIDigest string            `json:"last_failed_oci_digest,omitempty"`
+	ActiveColor         string            `json:"active_color,omitempty"`
 	ImageDigests        map[string]string `json:"image_digests"`
 	LastFailedDigests   map[string]string `json:"last_failed_digests,omitempty"`
 	LastDeployed        time.Time         `json:"last_deployed"`
@@ -56,6 +57,18 @@ type Engine struct {
 
 func (e *Engine) SetDryRun(dryRun bool) {
 	e.dryRun = dryRun
+}
+
+func (e *Engine) deployAppWithStrategy(ctx context.Context, deployApp *config.AppConfig, appState *AppState) error {
+	if deployApp.Strategy == config.StrategyBlueGreen {
+		nextColor, err := e.composeService.DeployBlueGreen(ctx, deployApp, e.cfg.Defaults.ComposeCommand, appState.ActiveColor)
+		if err != nil {
+			return err
+		}
+		appState.ActiveColor = nextColor
+		return nil
+	}
+	return e.composeService.Deploy(ctx, deployApp, e.cfg.Defaults.ComposeCommand)
 }
 
 func (e *Engine) isDryRun(app *config.AppConfig) bool {
@@ -252,7 +265,7 @@ func (e *Engine) CheckAndDeployGit(ctx context.Context, app *config.AppConfig) (
 
 	// Deploy and verify health
 	deployStart := time.Now()
-	deployErr := e.composeService.Deploy(ctx, deployApp, e.cfg.Defaults.ComposeCommand)
+	deployErr := e.deployAppWithStrategy(ctx, deployApp, appState)
 	deployDur := time.Since(deployStart)
 	if deployErr != nil {
 		e.metrics.RecordDeploy(app.Name, "git", "failure", deployDur)
@@ -356,7 +369,7 @@ func (e *Engine) CheckAndDeployRegistry(ctx context.Context, app *config.AppConf
 	// Deploy compose
 	deployApp := appWithEffectiveWorkDir(app)
 	deployStart := time.Now()
-	deployErr := e.composeService.Deploy(ctx, deployApp, e.cfg.Defaults.ComposeCommand)
+	deployErr := e.deployAppWithStrategy(ctx, deployApp, appState)
 	deployDur := time.Since(deployStart)
 	if deployErr != nil {
 		e.metrics.RecordDeploy(app.Name, "registry", "failure", deployDur)
@@ -452,7 +465,7 @@ func (e *Engine) CheckAndDeployOCI(ctx context.Context, app *config.AppConfig) (
 
 	deployApp := appWithEffectiveWorkDir(app)
 	deployStart := time.Now()
-	deployErr := e.composeService.Deploy(ctx, deployApp, e.cfg.Defaults.ComposeCommand)
+	deployErr := e.deployAppWithStrategy(ctx, deployApp, appState)
 	deployDur := time.Since(deployStart)
 	if deployErr != nil {
 		e.metrics.RecordDeploy(app.Name, "oci", "failure", deployDur)
@@ -556,7 +569,7 @@ func (e *Engine) SyncApp(ctx context.Context, appName string) error {
 	}
 
 	deployStart := time.Now()
-	deployErr := e.composeService.Deploy(ctx, deployApp, e.cfg.Defaults.ComposeCommand)
+	deployErr := e.deployAppWithStrategy(ctx, deployApp, appState)
 	deployDur := time.Since(deployStart)
 	if deployErr != nil {
 		e.metrics.RecordDeploy(appName, "manual", "failure", deployDur)
