@@ -147,7 +147,9 @@ apps:
 | `poll_interval` | `duration` | `defaults.git_poll_interval` | How often to run `git ls-remote`. |
 | `auth.ssh_key_path` | `string` | `""` | Path to SSH private key for private repos. |
 | `auth.token` | `string` | `""` | HTTPS personal access token. |
+| `auth.token_file` | `string` | `""` | Path to a file containing the HTTPS token (trimmed; relative paths resolve from config dir). |
 | `auth.username` / `password` | `string` | `""` | HTTPS basic credentials. |
+| `auth.password_file` | `string` | `""` | Path to a file containing the HTTPS password (trimmed; relative paths resolve from config dir). |
 
 #### `apps[].registry`
 

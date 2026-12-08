@@ -2,6 +2,7 @@ package gitops
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -72,6 +73,30 @@ func TestBuildGitEnvHTTPSAndSSH(t *testing.T) {
 	}
 	if !strings.Contains(joined, `ssh -i '/home/user/my key/id_ed25519'`) {
 		t.Errorf("expected shell-quoted ssh_key_path, got %v", env)
+	}
+}
+
+func TestBuildGitEnvTokenFile(t *testing.T) {
+	tokenPath := t.TempDir() + "/git_token"
+	if err := os.WriteFile(tokenPath, []byte("file-secret-token\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	env, err := buildGitEnv("https://github.com/example/repo.git", &config.GitAuthConfig{
+		TokenFile: tokenPath,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	joined := strings.Join(env, "\n")
+	if !strings.Contains(joined, "GIT_CONFIG_VALUE_0=Authorization: Basic ") {
+		t.Errorf("expected Basic auth header from token_file, got %v", env)
+	}
+
+	if _, err := buildGitEnv("https://github.com/example/repo.git", &config.GitAuthConfig{
+		TokenFile: tokenPath + ".missing",
+	}); err == nil {
+		t.Fatalf("expected error for missing token_file, got nil")
 	}
 }
 
