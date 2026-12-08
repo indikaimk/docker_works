@@ -84,7 +84,7 @@ config_git:
   config_file: "config.yaml"     # Config filename inside path (default: "config.yaml")
   poll_interval: "2m"            # Defaults to defaults.git_poll_interval
   auth:
-    token: "${GITHUB_TOKEN}"     # Or ssh_key_path / username+password
+    token: "${GITHUB_TOKEN}"     # Or token_file / ssh_key_path / username+password / password_file
 ```
 
 ### `apps_dir` *(Multi-File App Configs)*
