@@ -54,11 +54,35 @@ func buildGitEnv(rawRepoURL string, auth *config.GitAuthConfig) ([]string, error
 	}
 
 	if strings.HasPrefix(rawRepoURL, "http://") || strings.HasPrefix(rawRepoURL, "https://") {
+		token := auth.Token
+		if token == "" && auth.TokenFile != "" {
+			data, err := os.ReadFile(auth.TokenFile)
+			if err != nil {
+				return nil, fmt.Errorf("failed to read git token_file %s: %w", auth.TokenFile, err)
+			}
+			token = strings.TrimSpace(string(data))
+			if token == "" {
+				return nil, fmt.Errorf("git token_file %s is empty", auth.TokenFile)
+			}
+		}
+
+		password := auth.Password
+		if password == "" && auth.PasswordFile != "" {
+			data, err := os.ReadFile(auth.PasswordFile)
+			if err != nil {
+				return nil, fmt.Errorf("failed to read git password_file %s: %w", auth.PasswordFile, err)
+			}
+			password = strings.TrimSpace(string(data))
+			if password == "" {
+				return nil, fmt.Errorf("git password_file %s is empty", auth.PasswordFile)
+			}
+		}
+
 		var user, pass string
-		if auth.Token != "" {
-			user, pass = "x-access-token", auth.Token
+		if token != "" {
+			user, pass = "x-access-token", token
 		} else if auth.Username != "" {
-			user, pass = auth.Username, auth.Password
+			user, pass = auth.Username, password
 		}
 
 		if user != "" {
