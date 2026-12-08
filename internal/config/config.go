@@ -152,10 +152,12 @@ type GitConfig struct {
 }
 
 type GitAuthConfig struct {
-	SSHKeyPath string `yaml:"ssh_key_path"`
-	Token      string `yaml:"token"`
-	Username   string `yaml:"username"`
-	Password   string `yaml:"password"`
+	SSHKeyPath   string `yaml:"ssh_key_path"`
+	Token        string `yaml:"token"`
+	TokenFile    string `yaml:"token_file"`
+	Username     string `yaml:"username"`
+	Password     string `yaml:"password"`
+	PasswordFile string `yaml:"password_file"`
 }
 
 type RegistryConfig struct {
@@ -352,6 +354,11 @@ func (c *Config) applyDefaults(configDir string) {
 		if c.ConfigGit.PollInterval <= 0 {
 			c.ConfigGit.PollInterval = c.Defaults.GitPollInterval
 		}
+		resolveGitAuthPaths(&c.ConfigGit.Auth, configDir)
+	}
+
+	if c.Defaults.Git != nil {
+		resolveGitAuthPaths(&c.Defaults.Git.Auth, configDir)
 	}
 
 	for i := range c.Apps {
@@ -444,16 +451,19 @@ func (c *Config) applyDefaults(configDir string) {
 				if app.Git.Auth.SSHKeyPath == "" {
 					app.Git.Auth.SSHKeyPath = c.Defaults.Git.Auth.SSHKeyPath
 				}
-				if app.Git.Auth.Token == "" {
+				if app.Git.Auth.Token == "" && app.Git.Auth.TokenFile == "" {
 					app.Git.Auth.Token = c.Defaults.Git.Auth.Token
+					app.Git.Auth.TokenFile = c.Defaults.Git.Auth.TokenFile
 				}
 				if app.Git.Auth.Username == "" {
 					app.Git.Auth.Username = c.Defaults.Git.Auth.Username
 				}
-				if app.Git.Auth.Password == "" {
+				if app.Git.Auth.Password == "" && app.Git.Auth.PasswordFile == "" {
 					app.Git.Auth.Password = c.Defaults.Git.Auth.Password
+					app.Git.Auth.PasswordFile = c.Defaults.Git.Auth.PasswordFile
 				}
 			}
+			resolveGitAuthPaths(&app.Git.Auth, configDir)
 			if app.Git.Branch == "" {
 				app.Git.Branch = "main"
 			}
@@ -524,6 +534,9 @@ func (c *Config) Validate() error {
 		}
 		if filepath.IsAbs(c.ConfigGit.ConfigFile) || strings.Contains(c.ConfigGit.ConfigFile, "..") {
 			return fmt.Errorf("config_git.config_file %q must be a relative path without '..'", c.ConfigGit.ConfigFile)
+		}
+		if err := validateGitAuth("config_git.auth", &c.ConfigGit.Auth); err != nil {
+			return err
 		}
 	}
 
@@ -646,6 +659,9 @@ func (c *Config) Validate() error {
 			if filepath.IsAbs(app.Git.Path) || strings.Contains(app.Git.Path, "..") {
 				return fmt.Errorf("app %s git.path %q must be a relative path without '..'", app.Name, app.Git.Path)
 			}
+			if err := validateGitAuth(fmt.Sprintf("app %s git.auth", app.Name), &app.Git.Auth); err != nil {
+				return err
+			}
 		}
 
 		if app.Registry != nil && len(app.Registry.WatchImages) == 0 {
@@ -683,6 +699,25 @@ func defaultTemplateTarget(source string) string {
 		}
 	}
 	return ""
+}
+
+func resolveGitAuthPaths(auth *GitAuthConfig, configDir string) {
+	if auth.TokenFile != "" && !filepath.IsAbs(auth.TokenFile) {
+		auth.TokenFile = filepath.Join(configDir, auth.TokenFile)
+	}
+	if auth.PasswordFile != "" && !filepath.IsAbs(auth.PasswordFile) {
+		auth.PasswordFile = filepath.Join(configDir, auth.PasswordFile)
+	}
+}
+
+func validateGitAuth(scope string, auth *GitAuthConfig) error {
+	if strings.ContainsAny(auth.TokenFile, "\x00\r\n") {
+		return fmt.Errorf("%s.token_file contains invalid control characters", scope)
+	}
+	if strings.ContainsAny(auth.PasswordFile, "\x00\r\n") {
+		return fmt.Errorf("%s.password_file contains invalid control characters", scope)
+	}
+	return nil
 }
 
 func defaultSopsTarget(source string) string {

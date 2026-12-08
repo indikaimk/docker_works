@@ -132,3 +132,19 @@ DockerWorks writes decrypted files into `work_dir` with **`0600` permissions** a
 ## Rollback Behavior
 
 When a deployment fails health checks and `auto_rollback` triggers, DockerWorks restores the previous Git commit (or OCI artifact digest) **and re-decrypts the previous version's SOPS files** before restarting containers—keeping code, config, and secrets in sync.
+
+---
+
+## Git Repository Tokens via `token_file` / `password_file`
+
+To keep Git HTTPS credentials out of `config.yaml` and process environment variables, store your token in a `0600` file (or a systemd `LoadCredential=` path) and reference `token_file` (or `password_file`) in `config_git.auth`, `defaults.git.auth`, or `apps[].git.auth`:
+
+```yaml
+defaults:
+  git:
+    repo: "https://gitlab.example.com/group/monorepo.git"
+    auth:
+      token_file: "/etc/docker-works/secrets/gitlab_token" # Trimmed on each Git run
+```
+
+Relative paths resolve from the `config.yaml` directory, and updating the file on disk takes effect on the next poll without restarting `docker-works`.

@@ -84,7 +84,7 @@ config_git:
   config_file: "config.yaml"     # Config filename inside path (default: "config.yaml")
   poll_interval: "2m"            # Defaults to defaults.git_poll_interval
   auth:
-    token: "${GITHUB_TOKEN}"     # Or ssh_key_path / username+password
+    token: "${GITHUB_TOKEN}"     # Or token_file / ssh_key_path / username+password / password_file
 ```
 
 ### `apps_dir` *(Multi-File App Configs)*
@@ -148,7 +148,9 @@ apps:
 | `poll_interval` | `duration` | `defaults.git_poll_interval` | How often to run `git ls-remote`. |
 | `auth.ssh_key_path` | `string` | `""` | Path to SSH private key for private repos. |
 | `auth.token` | `string` | `""` | HTTPS personal access token. |
+| `auth.token_file` | `string` | `""` | Path to a file containing the HTTPS token (trimmed; relative paths resolve from config dir). |
 | `auth.username` / `password` | `string` | `""` | HTTPS basic credentials. |
+| `auth.password_file` | `string` | `""` | Path to a file containing the HTTPS password (trimmed; relative paths resolve from config dir). |
 
 #### `apps[].registry`
 

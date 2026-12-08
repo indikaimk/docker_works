@@ -391,6 +391,45 @@ apps:
 	}
 }
 
+func TestGitAuthTokenFileInheritanceAndOverride(t *testing.T) {
+	tempDir := t.TempDir()
+	cfgPath := filepath.Join(tempDir, "config.yaml")
+
+	yamlContent := `
+defaults:
+  git:
+    repo: "https://gitlab.example.com/team/monorepo.git"
+    auth:
+      token_file: "secrets/default_token"
+
+apps:
+  - name: "app-inherit"
+    git:
+      path: "apps/a1"
+  - name: "app-override"
+    git:
+      repo: "https://github.com/other/repo.git"
+      auth:
+        token: "inline-override"
+`
+	if err := os.WriteFile(cfgPath, []byte(yamlContent), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("failed to load config: %v", err)
+	}
+
+	wantFile := filepath.Join(tempDir, "secrets", "default_token")
+	if cfg.Apps[0].Git.Auth.TokenFile != wantFile {
+		t.Errorf("expected resolved token_file %q, got %q", wantFile, cfg.Apps[0].Git.Auth.TokenFile)
+	}
+	if cfg.Apps[1].Git.Auth.TokenFile != "" || cfg.Apps[1].Git.Auth.Token != "inline-override" {
+		t.Errorf("expected inline token to override defaults.git.auth.token_file, got %+v", cfg.Apps[1].Git.Auth)
+	}
+}
+
 func TestSopsConfigDefaultsAndValidation(t *testing.T) {
 	tempDir := t.TempDir()
 	cfgPath := filepath.Join(tempDir, "sops.yaml")
