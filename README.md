@@ -48,6 +48,7 @@ sudo systemctl enable --now docker-works
 - [Secrets Management (SOPS)](https://indikaimk.github.io/docker_works/secrets/) — Encrypted `.env` and config files with `age` or AWS KMS
 - [Templates (Go)](https://indikaimk.github.io/docker_works/templating/) — Render config files from YAML/JSON vars with `text/template`
 - [Dry-Run & Migration](https://indikaimk.github.io/docker_works/dry-run/) — Safely validate and migrate existing containers with `--dry-run`
+- [Blue-Green (Traefik)](https://indikaimk.github.io/docker_works/blue-green/) — Zero-downtime single-host Blue-Green deployments with Traefik
 - [Podman Guide](https://indikaimk.github.io/docker_works/podman/) — Rootful, rootless, and Podman Quadlet setup
 - [Tutorial: Nginx on Docker Compose](https://indikaimk.github.io/docker_works/tutorials/nginx-docker/) — Step-by-step Docker Compose walkthrough
 - [Tutorial: Nginx on Podman Quadlets](https://indikaimk.github.io/docker_works/tutorials/nginx-podman-quadlet/) — Step-by-step rootless Quadlet walkthrough

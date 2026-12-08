@@ -51,6 +51,7 @@ nav:
   - Secrets Management: secrets.md
   - Templating: templating.md
   - Dry-Run & Migration: dry-run.md
+  - Blue-Green (Traefik): blue-green.md
   - Podman Guide: podman.md
   - Tutorials:
     - Nginx on Docker Compose: tutorials/nginx-docker.md

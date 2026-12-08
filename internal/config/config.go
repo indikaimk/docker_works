@@ -46,6 +46,9 @@ const (
 
 	ModeCompose = "compose"
 	ModeQuadlet = "quadlet"
+
+	StrategyRecreate  = "recreate"
+	StrategyBlueGreen = "blue_green"
 )
 
 type DefaultsConfig struct {
@@ -71,10 +74,12 @@ type AppConfig struct {
 	Name               string           `yaml:"name"`
 	Enabled            *bool            `yaml:"enabled"`
 	Mode               string           `yaml:"mode"`
+	Strategy           string           `yaml:"strategy"`
 	WorkDir            string           `yaml:"work_dir"`
 	ComposeFiles       []string         `yaml:"compose_files"`
 	EnvFiles           []string         `yaml:"env_files"`
 	Quadlet            *QuadletConfig   `yaml:"quadlet"`
+	BlueGreen          *BlueGreenConfig `yaml:"blue_green"`
 	Sops               *SopsConfig      `yaml:"sops"`
 	Templates          *TemplatesConfig `yaml:"templates"`
 	Git                *GitConfig       `yaml:"git"`
@@ -94,6 +99,20 @@ type QuadletConfig struct {
 	Files      []string `yaml:"files"`
 	Services   []string `yaml:"services"`
 	UserMode   *bool    `yaml:"user_mode"`
+}
+
+type BlueGreenConfig struct {
+	TraefikFile  string        `yaml:"traefik_file"`
+	RouterRule   string        `yaml:"router_rule"`
+	EntryPoints  []string      `yaml:"entrypoints"`
+	CertResolver string        `yaml:"cert_resolver"`
+	ServiceName  string        `yaml:"service_name"`
+	Port         int           `yaml:"port"`
+	BlueURL      string        `yaml:"blue_url"`
+	GreenURL     string        `yaml:"green_url"`
+	DrainTimeout time.Duration `yaml:"drain_timeout"`
+	KeepStandby  bool          `yaml:"keep_standby"`
+	PreCutover   string        `yaml:"pre_cutover"`
 }
 
 func (q *QuadletConfig) IsUserMode() bool {
@@ -347,6 +366,23 @@ func (c *Config) applyDefaults(configDir string) {
 			}
 		}
 
+		app.Strategy = strings.ToLower(strings.TrimSpace(app.Strategy))
+		if app.Strategy == "" {
+			if app.BlueGreen != nil {
+				app.Strategy = StrategyBlueGreen
+			} else {
+				app.Strategy = StrategyRecreate
+			}
+		}
+		if app.Strategy == StrategyBlueGreen && app.BlueGreen != nil {
+			if app.BlueGreen.DrainTimeout <= 0 {
+				app.BlueGreen.DrainTimeout = 5 * time.Second
+			}
+			if app.BlueGreen.ServiceName == "" {
+				app.BlueGreen.ServiceName = app.Name
+			}
+		}
+
 		if app.Mode == ModeQuadlet {
 			if app.Quadlet == nil {
 				app.Quadlet = &QuadletConfig{}
@@ -507,6 +543,26 @@ func (c *Config) Validate() error {
 
 		if app.Mode != ModeCompose && app.Mode != ModeQuadlet {
 			return fmt.Errorf("app %s has unsupported mode %q (expected '%s' or '%s')", app.Name, app.Mode, ModeCompose, ModeQuadlet)
+		}
+		if app.Strategy != StrategyRecreate && app.Strategy != StrategyBlueGreen {
+			return fmt.Errorf("app %s has unsupported strategy %q (expected '%s' or '%s')", app.Name, app.Strategy, StrategyRecreate, StrategyBlueGreen)
+		}
+		if app.Strategy == StrategyBlueGreen {
+			if app.Mode != ModeCompose {
+				return fmt.Errorf("app %s strategy '%s' currently requires mode '%s'", app.Name, StrategyBlueGreen, ModeCompose)
+			}
+			if app.BlueGreen == nil {
+				return fmt.Errorf("app %s uses strategy '%s' but blue_green config is missing", app.Name, StrategyBlueGreen)
+			}
+			if strings.TrimSpace(app.BlueGreen.TraefikFile) == "" || strings.Contains(app.BlueGreen.TraefikFile, "..") {
+				return fmt.Errorf("app %s blue_green.traefik_file %q is invalid", app.Name, app.BlueGreen.TraefikFile)
+			}
+			if strings.TrimSpace(app.BlueGreen.RouterRule) == "" {
+				return fmt.Errorf("app %s blue_green.router_rule must not be empty", app.Name)
+			}
+			if (app.BlueGreen.BlueURL == "" || app.BlueGreen.GreenURL == "") && (app.BlueGreen.Port <= 0 || app.BlueGreen.Port > 65535) {
+				return fmt.Errorf("app %s blue_green.port must be 1-65535 when blue_url/green_url are omitted", app.Name)
+			}
 		}
 		if app.Mode == ModeQuadlet && c.Defaults.Runtime != RuntimePodman {
 			return fmt.Errorf("app %s uses mode '%s', which requires defaults.runtime: '%s'", app.Name, ModeQuadlet, RuntimePodman)

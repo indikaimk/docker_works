@@ -104,6 +104,7 @@ Each app must specify at least one watcher (`git` or `registry`) and a unique `n
 | `name` | `string` | *(required)* | Unique application identifier (also used in `/webhooks/{name}`). |
 | `enabled` | `bool` | `true` | Set to `false` to disable watching/syncing this app. |
 | `mode` | `string` | `"compose"` | Deployment mode: `"compose"` or `"quadlet"` (auto-defaults to `"quadlet"` if `quadlet:` is set; requires `defaults.runtime: "podman"`). |
+| `strategy` | `string` | `"recreate"` | Deployment strategy: `"recreate"` or `"blue_green"` (auto-defaults to `"blue_green"` if `blue_green:` is set; see [Blue-Green (Traefik)](blue-green.md)). |
 | `work_dir` | `string` | `<state_dir>/apps/<name>` | Working directory for the project (relative paths resolve from config file directory). |
 | `compose_files` | `[]string` | `["docker-compose.yml"]` | Compose files passed with `-f` (used in `compose` mode). |
 | `env_files` | `[]string` | `[]` | Env files passed with `--env-file` (used in `compose` mode). |

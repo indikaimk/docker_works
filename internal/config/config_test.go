@@ -359,6 +359,38 @@ apps:
 	}
 }
 
+func TestBlueGreenConfigDefaultsAndValidation(t *testing.T) {
+	tempDir := t.TempDir()
+	cfgPath := filepath.Join(tempDir, "bg.yaml")
+
+	yamlContent := `
+apps:
+  - name: "web-bg"
+    blue_green:
+      traefik_file: "/etc/traefik/dynamic/web-bg.yml"
+      router_rule: "Host(\"web.example.com\")"
+      port: 8080
+    git:
+      repo: "https://github.com/example/web.git"
+`
+	if err := os.WriteFile(cfgPath, []byte(yamlContent), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("failed to load blue_green config: %v", err)
+	}
+
+	app := cfg.Apps[0]
+	if app.Strategy != StrategyBlueGreen {
+		t.Errorf("expected strategy %q, got %q", StrategyBlueGreen, app.Strategy)
+	}
+	if app.BlueGreen.DrainTimeout != 5*time.Second {
+		t.Errorf("expected default drain_timeout 5s, got %v", app.BlueGreen.DrainTimeout)
+	}
+}
+
 func TestSopsConfigDefaultsAndValidation(t *testing.T) {
 	tempDir := t.TempDir()
 	cfgPath := filepath.Join(tempDir, "sops.yaml")

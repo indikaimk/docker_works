@@ -326,6 +326,10 @@ func (s *Service) RunHook(ctx context.Context, hookCmd string, dir string, appNa
 
 // Rollback restores containers to previous state using on_rollback hook and docker compose up (or quadlet rollback).
 func (s *Service) Rollback(ctx context.Context, app *config.AppConfig, composeCmd string) error {
+	if app.Strategy == config.StrategyBlueGreen {
+		s.logger.Info("Blue-green active stack remained untouched; no container rollback needed", "app", app.Name)
+		return nil
+	}
 	if app.Mode == config.ModeQuadlet {
 		return s.rollbackQuadlet(ctx, app)
 	}
