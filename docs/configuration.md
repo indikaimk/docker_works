@@ -116,7 +116,7 @@ Each app must specify at least one watcher (`git` or `registry`) and a unique `n
 
 #### `apps[].git`
 
-Apps inherit any unset `repo`, `branch`, `path`, `poll_interval`, and `auth` fields from `defaults.git` (useful when deploying multiple apps from a single monorepo — see [Monorepo Best Practices](monorepos.md)):
+Apps inherit any unset `repo`, `branch`, `path`, `poll_interval`, and `auth` fields from `defaults.git` (useful when deploying multiple apps from a single monorepo — see [Monorepo Best Practices](monorepos.md)). If an app omits `git`, `registry`, and `oci` completely while `defaults.git` is set, it automatically uses `defaults.git` as-is:
 
 ```yaml
 defaults:

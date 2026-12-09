@@ -467,6 +467,43 @@ apps:
 	}
 }
 
+func TestDefaultsGitUsedWhenAppGitOmitted(t *testing.T) {
+	tempDir := t.TempDir()
+	cfgPath := filepath.Join(tempDir, "config.yaml")
+
+	yamlContent := `
+defaults:
+  git:
+    repo: "https://gitlab.example.com/team/app.git"
+    branch: "main"
+    path: "deploy"
+    auth:
+      token: "tok"
+
+apps:
+  - name: "no-git-block-app"
+  - name: "registry-only-app"
+    registry:
+      watch_images:
+        - "nginx:alpine"
+`
+	if err := os.WriteFile(cfgPath, []byte(yamlContent), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("failed to load config: %v", err)
+	}
+
+	if cfg.Apps[0].Git == nil || cfg.Apps[0].Git.Repo != "https://gitlab.example.com/team/app.git" || cfg.Apps[0].Git.Path != "deploy" {
+		t.Errorf("expected no-git-block-app to inherit defaults.git, got %+v", cfg.Apps[0].Git)
+	}
+	if cfg.Apps[1].Git != nil {
+		t.Errorf("expected registry-only-app NOT to inherit defaults.git, got %+v", cfg.Apps[1].Git)
+	}
+}
+
 func TestSopsConfigDefaultsAndValidation(t *testing.T) {
 	tempDir := t.TempDir()
 	cfgPath := filepath.Join(tempDir, "sops.yaml")

@@ -443,6 +443,11 @@ func (c *Config) applyDefaults(configDir string) {
 			app.DryRun = &dr
 		}
 
+		if app.Git == nil && app.Registry == nil && app.OCI == nil && c.Defaults.Git != nil {
+			cp := *c.Defaults.Git
+			app.Git = &cp
+		}
+
 		if app.Git != nil {
 			if c.Defaults.Git != nil {
 				if app.Git.Repo == "" {
