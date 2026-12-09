@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-09
+
+### Added
+- **Automatic Git Sparse Checkout (`git.path`)**: When `git.path` is set to a subdirectory, `gitops.Syncer` clones with `--depth 1 --filter=blob:none --sparse` (falling back to `--sparse` on older Git servers) and runs `git sparse-checkout set --cone -- <git.path>` so only the app's subdirectory is checked out into `work_dir`.
+- **`~/` Home-Directory Expansion**: Expanded leading `~/` paths in `defaults.state_dir`, `apps[].work_dir`, `quadlet.dir`, `quadlet.systemd_dir`, `ssh_key_path`, `token_file`, and `password_file`.
+- **Documentation**: Documented automatic sparse checkout and `~/` expansion in [docs/monorepos.md](docs/monorepos.md) and [docs/configuration.md](docs/configuration.md).
+
 ## [0.11.0] - 2026-12-08
 
 ### Added
