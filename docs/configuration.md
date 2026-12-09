@@ -1,6 +1,6 @@
 # Configuration
 
-DockerWorks is configured via a YAML file (default search order: `config.yaml`, `config.yml`, `/etc/docker-works/config.yaml`, `/etc/docker-works/config.yml`). Environment variables such as `${GITHUB_TOKEN}` or `$VAR` are expanded when loading the file.
+DockerWorks is configured via a YAML file (default search order: `config.yaml`, `config.yml`, `/etc/docker-works/config.yaml`, `/etc/docker-works/config.yml`). Environment variables such as `${GITHUB_TOKEN}` or `$VAR` are expanded when loading the file, and leading `~/` paths (e.g. `state_dir`, `work_dir`, `quadlet.dir`, `token_file`, `ssh_key_path`) expand to `$HOME`.
 
 ## Full Example
 

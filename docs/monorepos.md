@@ -51,6 +51,8 @@ apps:
       path: "docker-works-apps/prom-nfv-a2"
 ```
 
+When `git.path` is set (anything other than `"."`), DockerWorks automatically uses **Git sparse checkout** (`--filter=blob:none --sparse` + `git sparse-checkout set --cone`), so only that app's subdirectory (plus root files like `.sops.yaml`) is checked out into `work_dir`.
+
 ## 3. Manage Host Configs via `config_git` + `apps_dir`
 
 Point each host's minimal `/etc/docker-works/config.yaml` at `hosts/<hostname>/config.yaml` using `config_git`, and split app definitions into `apps.d/*.yaml` so adding or updating an app only requires a Git PR.
