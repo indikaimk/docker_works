@@ -1,6 +1,6 @@
 # Configuration
 
-DockerWorks is configured via a YAML file (default search order: `config.yaml`, `config.yml`, `/etc/docker-works/config.yaml`, `/etc/docker-works/config.yml`). Environment variables such as `${GITHUB_TOKEN}` or `$VAR` are expanded when loading the file.
+DockerWorks is configured via a YAML file (default search order: `config.yaml`, `config.yml`, `/etc/docker-works/config.yaml`, `/etc/docker-works/config.yml`). Environment variables such as `${GITHUB_TOKEN}` or `$VAR` are expanded when loading the file, and leading `~/` paths (e.g. `state_dir`, `work_dir`, `quadlet.dir`, `token_file`, `ssh_key_path`) expand to `$HOME`.
 
 ## Full Example
 
@@ -144,7 +144,7 @@ apps:
 | :--- | :--- | :--- | :--- |
 | `repo` | `string` | *(required)* | Git repository URL (HTTPS or SSH). |
 | `branch` | `string` | `"main"` | Branch to track. |
-| `path` | `string` | `"."` | Subdirectory inside the repository containing compose files. |
+| `path` | `string` | `"."` | Subdirectory inside the repository containing Compose or Quadlet files (checked out via Git sparse checkout when non-`.`). |
 | `poll_interval` | `duration` | `defaults.git_poll_interval` | How often to run `git ls-remote`. |
 | `auth.ssh_key_path` | `string` | `""` | Path to SSH private key for private repos. |
 | `auth.token` | `string` | `""` | HTTPS personal access token. |

@@ -100,6 +100,28 @@ func TestBuildGitEnvTokenFile(t *testing.T) {
 	}
 }
 
+func TestSyncUsesSparseCheckoutForSubdirPath(t *testing.T) {
+	runner := &mockGitRunner{revParseOutput: "abc123\n"}
+	syncer := NewSyncer(runner, nil)
+
+	targetDir := t.TempDir() + "/repo"
+	gitCfg := &config.GitConfig{
+		Repo:   "https://github.com/example/monorepo.git",
+		Branch: "main",
+		Path:   "docker-works/apps/nfv-a2-prometheus",
+	}
+
+	if _, err := syncer.Sync(context.Background(), targetDir, gitCfg); err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+
+	wantClone := "git clone --branch main --depth 1 --filter=blob:none --sparse -- https://github.com/example/monorepo.git " + targetDir
+	wantSparse := "git sparse-checkout set --cone -- docker-works/apps/nfv-a2-prometheus"
+	if len(runner.executed) < 2 || runner.executed[0] != wantClone || runner.executed[1] != wantSparse {
+		t.Errorf("unexpected git commands:\ngot:  %v\nwant: [%s, %s, ...]", runner.executed, wantClone, wantSparse)
+	}
+}
+
 func TestSyncerRollback(t *testing.T) {
 	runner := &mockGitRunner{}
 	syncer := NewSyncer(runner, nil)

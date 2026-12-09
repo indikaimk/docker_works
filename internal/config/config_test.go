@@ -430,6 +430,43 @@ apps:
 	}
 }
 
+func TestExpandHomeInQuadletAndWorkDir(t *testing.T) {
+	tempDir := t.TempDir()
+	t.Setenv("HOME", "/home/testuser")
+	cfgPath := filepath.Join(tempDir, "config.yaml")
+
+	yamlContent := `
+defaults:
+  runtime: "podman"
+
+apps:
+  - name: "quad-tilde"
+    mode: "quadlet"
+    work_dir: "~/apps/quad-tilde"
+    quadlet:
+      dir: "~/.config/containers/systemd"
+      user_mode: true
+    git:
+      repo: "https://github.com/example/repo.git"
+`
+	if err := os.WriteFile(cfgPath, []byte(yamlContent), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("failed to load config: %v", err)
+	}
+
+	app := cfg.Apps[0]
+	if app.WorkDir != "/home/testuser/apps/quad-tilde" {
+		t.Errorf("expected expanded work_dir, got %q", app.WorkDir)
+	}
+	if app.Quadlet.Dir != "/home/testuser/.config/containers/systemd" {
+		t.Errorf("expected expanded quadlet.dir, got %q", app.Quadlet.Dir)
+	}
+}
+
 func TestSopsConfigDefaultsAndValidation(t *testing.T) {
 	tempDir := t.TempDir()
 	cfgPath := filepath.Join(tempDir, "sops.yaml")

@@ -330,6 +330,8 @@ func (c *Config) applyDefaults(configDir string) {
 	}
 	if c.Defaults.StateDir == "" {
 		c.Defaults.StateDir = DefaultStateDir()
+	} else {
+		c.Defaults.StateDir = expandHome(c.Defaults.StateDir)
 	}
 	if c.Defaults.HealthCheckTimeout <= 0 {
 		c.Defaults.HealthCheckTimeout = 60 * time.Second
@@ -404,6 +406,8 @@ func (c *Config) applyDefaults(configDir string) {
 				} else {
 					app.Quadlet.Dir = "/etc/containers/systemd"
 				}
+			} else {
+				app.Quadlet.Dir = expandHome(app.Quadlet.Dir)
 			}
 			if app.Quadlet.SystemdDir == "" {
 				if *app.Quadlet.UserMode {
@@ -411,6 +415,8 @@ func (c *Config) applyDefaults(configDir string) {
 				} else {
 					app.Quadlet.SystemdDir = "/etc/systemd/system"
 				}
+			} else {
+				app.Quadlet.SystemdDir = expandHome(app.Quadlet.SystemdDir)
 			}
 		} else if len(app.ComposeFiles) == 0 {
 			app.ComposeFiles = []string{"docker-compose.yml"}
@@ -418,8 +424,11 @@ func (c *Config) applyDefaults(configDir string) {
 
 		if app.WorkDir == "" {
 			app.WorkDir = filepath.Join(c.Defaults.StateDir, "apps", app.Name)
-		} else if !filepath.IsAbs(app.WorkDir) {
-			app.WorkDir = filepath.Join(configDir, app.WorkDir)
+		} else {
+			app.WorkDir = expandHome(app.WorkDir)
+			if !filepath.IsAbs(app.WorkDir) {
+				app.WorkDir = filepath.Join(configDir, app.WorkDir)
+			}
 		}
 
 		if app.HealthCheckTimeout <= 0 {
@@ -701,12 +710,36 @@ func defaultTemplateTarget(source string) string {
 	return ""
 }
 
-func resolveGitAuthPaths(auth *GitAuthConfig, configDir string) {
-	if auth.TokenFile != "" && !filepath.IsAbs(auth.TokenFile) {
-		auth.TokenFile = filepath.Join(configDir, auth.TokenFile)
+func expandHome(p string) string {
+	if p == "~" {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			return home
+		}
+		return p
 	}
-	if auth.PasswordFile != "" && !filepath.IsAbs(auth.PasswordFile) {
-		auth.PasswordFile = filepath.Join(configDir, auth.PasswordFile)
+	if strings.HasPrefix(p, "~/") {
+		if home, err := os.UserHomeDir(); err == nil && home != "" {
+			return filepath.Join(home, p[2:])
+		}
+	}
+	return p
+}
+
+func resolveGitAuthPaths(auth *GitAuthConfig, configDir string) {
+	if auth.SSHKeyPath != "" {
+		auth.SSHKeyPath = expandHome(auth.SSHKeyPath)
+	}
+	if auth.TokenFile != "" {
+		auth.TokenFile = expandHome(auth.TokenFile)
+		if !filepath.IsAbs(auth.TokenFile) {
+			auth.TokenFile = filepath.Join(configDir, auth.TokenFile)
+		}
+	}
+	if auth.PasswordFile != "" {
+		auth.PasswordFile = expandHome(auth.PasswordFile)
+		if !filepath.IsAbs(auth.PasswordFile) {
+			auth.PasswordFile = filepath.Join(configDir, auth.PasswordFile)
+		}
 	}
 }
 

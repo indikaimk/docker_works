@@ -170,16 +170,29 @@ func (s *Syncer) Sync(ctx context.Context, targetDir string, gitCfg *config.GitC
 	}
 
 	gitDir := filepath.Join(targetDir, ".git")
+	useSparse := gitCfg.Path != "" && gitCfg.Path != "."
 
 	if _, err := os.Stat(gitDir); os.IsNotExist(err) {
-		s.logger.Info("Cloning repository", "repo", gitCfg.Repo, "branch", gitCfg.Branch, "dir", targetDir)
+		s.logger.Info("Cloning repository", "repo", gitCfg.Repo, "branch", gitCfg.Branch, "dir", targetDir, "sparse_path", gitCfg.Path)
 		if err := os.MkdirAll(filepath.Dir(targetDir), 0755); err != nil {
 			return "", fmt.Errorf("failed to create directory %s: %w", targetDir, err)
 		}
 
-		_, err := s.runner.Run(ctx, "", env, "git", "clone", "--branch", gitCfg.Branch, "--depth", "1", "--", gitCfg.Repo, targetDir)
-		if err != nil {
-			return "", fmt.Errorf("git clone failed: %w", err)
+		if useSparse {
+			if _, err := s.runner.Run(ctx, "", env, "git", "clone", "--branch", gitCfg.Branch, "--depth", "1", "--filter=blob:none", "--sparse", "--", gitCfg.Repo, targetDir); err != nil {
+				// Fallback for older Git servers that don't support partial clone (--filter=blob:none).
+				if _, err2 := s.runner.Run(ctx, "", env, "git", "clone", "--branch", gitCfg.Branch, "--depth", "1", "--sparse", "--", gitCfg.Repo, targetDir); err2 != nil {
+					return "", fmt.Errorf("git sparse clone failed: %w", err2)
+				}
+			}
+			if _, err := s.runner.Run(ctx, targetDir, env, "git", "sparse-checkout", "set", "--cone", "--", gitCfg.Path); err != nil {
+				return "", fmt.Errorf("git sparse-checkout set failed: %w", err)
+			}
+		} else {
+			_, err := s.runner.Run(ctx, "", env, "git", "clone", "--branch", gitCfg.Branch, "--depth", "1", "--", gitCfg.Repo, targetDir)
+			if err != nil {
+				return "", fmt.Errorf("git clone failed: %w", err)
+			}
 		}
 	} else {
 		s.logger.Info("Updating existing repository", "dir", targetDir, "branch", gitCfg.Branch)
@@ -191,6 +204,12 @@ func (s *Syncer) Sync(ctx context.Context, targetDir string, gitCfg *config.GitC
 		_, err = s.runner.Run(ctx, targetDir, env, "git", "reset", "--hard", "origin/"+gitCfg.Branch)
 		if err != nil {
 			return "", fmt.Errorf("git reset --hard failed: %w", err)
+		}
+
+		if useSparse {
+			if _, err := s.runner.Run(ctx, targetDir, env, "git", "sparse-checkout", "set", "--cone", "--", gitCfg.Path); err != nil {
+				return "", fmt.Errorf("git sparse-checkout set failed: %w", err)
+			}
 		}
 	}
 
