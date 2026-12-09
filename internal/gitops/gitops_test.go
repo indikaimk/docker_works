@@ -122,6 +122,49 @@ func TestSyncUsesSparseCheckoutForSubdirPath(t *testing.T) {
 	}
 }
 
+type remoteURLSyncRunner struct {
+	originURL string
+	executed  []string
+}
+
+func (m *remoteURLSyncRunner) Run(ctx context.Context, dir string, env []string, name string, args ...string) (string, error) {
+	m.executed = append(m.executed, name+" "+strings.Join(args, " "))
+	if len(args) >= 3 && args[0] == "remote" && args[1] == "get-url" {
+		return m.originURL + "\n", nil
+	}
+	if len(args) > 0 && args[0] == "rev-parse" {
+		return "abc123\n", nil
+	}
+	return "ok", nil
+}
+
+func TestSyncUpdatesOriginURLWhenChanged(t *testing.T) {
+	targetDir := t.TempDir()
+	if err := os.MkdirAll(targetDir+"/.git", 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	runner := &remoteURLSyncRunner{
+		originURL: "https://gitlab.example.com/old/repo.git",
+	}
+	syncer := NewSyncer(runner, nil)
+
+	gitCfg := &config.GitConfig{
+		Repo:   "https://gitlab.example.com/new/repo.git",
+		Branch: "main",
+		Path:   ".",
+	}
+
+	if _, err := syncer.Sync(context.Background(), targetDir, gitCfg); err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+
+	wantSetURL := "git remote set-url origin -- https://gitlab.example.com/new/repo.git"
+	if len(runner.executed) < 2 || runner.executed[1] != wantSetURL {
+		t.Errorf("expected %q as second command, got %v", wantSetURL, runner.executed)
+	}
+}
+
 func TestSyncerRollback(t *testing.T) {
 	runner := &mockGitRunner{}
 	syncer := NewSyncer(runner, nil)
