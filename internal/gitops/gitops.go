@@ -196,6 +196,15 @@ func (s *Syncer) Sync(ctx context.Context, targetDir string, gitCfg *config.GitC
 		}
 	} else {
 		s.logger.Info("Updating existing repository", "dir", targetDir, "branch", gitCfg.Branch)
+		if currentOrigin, originErr := s.runner.Run(ctx, targetDir, env, "git", "remote", "get-url", "origin"); originErr == nil {
+			if strings.TrimSpace(currentOrigin) != gitCfg.Repo {
+				s.logger.Info("Updating git origin remote URL", "dir", targetDir, "old", strings.TrimSpace(currentOrigin), "new", gitCfg.Repo)
+				if _, setErr := s.runner.Run(ctx, targetDir, env, "git", "remote", "set-url", "origin", "--", gitCfg.Repo); setErr != nil {
+					return "", fmt.Errorf("git remote set-url failed: %w", setErr)
+				}
+			}
+		}
+
 		_, err := s.runner.Run(ctx, targetDir, env, "git", "fetch", "--depth", "1", "origin", "--", gitCfg.Branch)
 		if err != nil {
 			return "", fmt.Errorf("git fetch failed: %w", err)

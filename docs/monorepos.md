@@ -51,7 +51,7 @@ apps:
       path: "docker-works-apps/prom-nfv-a2"
 ```
 
-When `git.path` is set (anything other than `"."`), DockerWorks automatically uses **Git sparse checkout** (`--filter=blob:none --sparse` + `git sparse-checkout set --cone`), so only that app's subdirectory (plus root files like `.sops.yaml`) is checked out into `work_dir`.
+When `git.path` is set (anything other than `"."`), DockerWorks automatically uses **Git sparse checkout** (`--filter=blob:none --sparse` + `git sparse-checkout set --cone`), so only that app's subdirectory (plus root files like `.sops.yaml`) is checked out into `work_dir`. If an app has no `git`, `registry`, or `oci` block at all, it automatically inherits `defaults.git` as-is.
 
 ## 3. Manage Host Configs via `config_git` + `apps_dir`
 
