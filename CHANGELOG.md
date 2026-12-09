@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-09
+
+### Added
+- **Automatic `defaults.git` Fallback**: Apps that omit `git`, `registry`, and `oci` blocks automatically inherit `defaults.git` when configured (documented in [docs/configuration.md](docs/configuration.md) and [docs/monorepos.md](docs/monorepos.md)).
+
+### Fixed
+- **Git Origin Remote URL Sync**: Updated `gitops.Syncer` to check `git remote get-url origin` on existing clones and run `git remote set-url origin` automatically when `git.repo` changes in `config.yaml`.
+
 ## [0.12.0] - 2026-12-09
 
 ### Added
