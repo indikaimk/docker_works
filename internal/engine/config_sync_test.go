@@ -1,7 +1,9 @@
 package engine
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,7 +70,9 @@ apps:
 		},
 	}
 
-	syncer := NewConfigSyncer(bootstrap, gitops.NewSyncer(runner, nil), nil)
+	var logBuf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logBuf, nil))
+	syncer := NewConfigSyncer(bootstrap, gitops.NewSyncer(runner, logger), logger)
 	cfg1, commit1, changed1, err := syncer.CheckAndLoad(context.Background())
 	if err != nil || !changed1 || commit1 != "commit111" || len(cfg1.Apps) != 1 {
 		t.Fatalf("expected valid config load on commit111, changed=%v commit=%q err=%v", changed1, commit1, err)
@@ -93,10 +97,13 @@ apps:
 		t.Errorf("unexpected error message: %v", err)
 	}
 
-	// Next poll of same broken commit should be skipped without error
+	// Next poll of same broken commit should be skipped without error and emit a warning
 	_, _, changedSkipped, err := syncer.CheckAndLoad(context.Background())
 	if err != nil || changedSkipped {
 		t.Fatalf("expected broken commit to be skipped, changed=%v err=%v", changedSkipped, err)
+	}
+	if !strings.Contains(logBuf.String(), "Skipping config_git commit that previously failed validation") {
+		t.Errorf("expected warning log when skipping failed config_git commit, got:\n%s", logBuf.String())
 	}
 }
 

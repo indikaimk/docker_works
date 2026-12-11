@@ -69,7 +69,11 @@ func (cs *ConfigSyncer) CheckAndLoad(ctx context.Context) (*config.Config, strin
 		return nil, "", false, fmt.Errorf("failed to check config_git remote head: %w", err)
 	}
 
-	if remoteCommit == cs.lastCommit || remoteCommit == cs.lastFailedCommit {
+	if remoteCommit == cs.lastCommit {
+		return nil, "", false, nil
+	}
+	if remoteCommit == cs.lastFailedCommit {
+		cs.logger.Warn("Skipping config_git commit that previously failed validation; push a fixed commit or restart docker-works to retry", "commit", remoteCommit)
 		return nil, "", false, nil
 	}
 
