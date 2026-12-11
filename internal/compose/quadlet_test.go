@@ -30,7 +30,7 @@ func (m *quadletMockRunner) Run(ctx context.Context, dir string, env []string, n
 		}
 		for _, a := range args {
 			if a == "show" {
-				return "simple\nactive\nrunning\nsuccess\n", nil
+				return "Type=simple\nResult=success\nActiveState=active\nSubState=running\n", nil
 			}
 		}
 	}
@@ -111,8 +111,8 @@ func TestQuadletDeploySuccess(t *testing.T) {
 		"podman pull ghcr.io/myorg/web:latest",
 		"systemctl --user daemon-reload",
 		"systemctl --user restart app-network.service web.service",
-		"systemctl --user show app-network.service --property=Type,ActiveState,SubState,Result --value",
-		"systemctl --user show web.service --property=Type,ActiveState,SubState,Result --value",
+		"systemctl --user show app-network.service --property=Type,ActiveState,SubState,Result",
+		"systemctl --user show web.service --property=Type,ActiveState,SubState,Result",
 		"/bin/sh -c echo post",
 		"podman image prune -f",
 	}
@@ -157,7 +157,7 @@ func TestQuadletDeployFailedUnit(t *testing.T) {
 
 	runner := &quadletMockRunner{
 		showOutputs: map[string]string{
-			"web.service": "simple\nfailed\nfailed\nexit-code\n",
+			"web.service": "Type=simple\nResult=exit-code\nActiveState=failed\nSubState=failed\n",
 		},
 	}
 	service := NewService(runner, nil)
@@ -193,7 +193,7 @@ func TestQuadletBatchOneshotSuccess(t *testing.T) {
 
 	runner := &quadletMockRunner{
 		showOutputs: map[string]string{
-			"migrate.service": "oneshot\ninactive\ndead\nsuccess\n",
+			"migrate.service": "Type=oneshot\nResult=success\nActiveState=inactive\nSubState=dead\n",
 		},
 	}
 	service := NewService(runner, nil)
@@ -240,7 +240,7 @@ func TestQuadletTimerBatchJob(t *testing.T) {
 		"systemctl --user daemon-reload",
 		"systemctl --user enable --now backup.timer",
 		"systemctl --user restart backup.timer",
-		"systemctl --user show backup.timer --property=Type,ActiveState,SubState,Result --value",
+		"systemctl --user show backup.timer --property=Type,ActiveState,SubState,Result",
 	}
 
 	if len(runner.commands) != len(expectedSeq) {
@@ -320,5 +320,22 @@ func TestSyncQuadletFilesSubdirResolvesRelativeToFileDir(t *testing.T) {
 	wantLine := "Volume=" + filepath.Join(subDir, "config.yml") + ":/etc/app/config.yml:Z,ro"
 	if !strings.Contains(string(synced), wantLine) {
 		t.Errorf("expected %q in synced file:\n%s", wantLine, string(synced))
+	}
+}
+
+func TestParseSystemctlShowProps(t *testing.T) {
+	// Systemd may return properties in a different order than --property=... (e.g., Result before ActiveState).
+	unitType, activeState, subState, result, ok := parseSystemctlShowProps("Type=notify\nResult=success\nActiveState=active\nSubState=running\n")
+	if !ok {
+		t.Fatalf("expected ok=true")
+	}
+	if unitType != "notify" || activeState != "active" || subState != "running" || result != "success" {
+		t.Fatalf("unexpected parsed props: type=%q active=%q sub=%q result=%q", unitType, activeState, subState, result)
+	}
+
+	// Timer units may omit Type=.
+	unitType, activeState, subState, result, ok = parseSystemctlShowProps("Result=success\nActiveState=active\nSubState=waiting\n")
+	if !ok || unitType != "" || activeState != "active" || subState != "waiting" || result != "success" {
+		t.Fatalf("unexpected timer props: ok=%v type=%q active=%q sub=%q result=%q", ok, unitType, activeState, subState, result)
 	}
 }

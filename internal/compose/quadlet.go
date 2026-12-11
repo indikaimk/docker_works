@@ -387,22 +387,18 @@ func (s *Service) waitForQuadletHealth(ctx context.Context, app *config.AppConfi
 
 		allHealthy := true
 		for _, unit := range units {
-			args := systemctlArgs(userMode, "show", unit, "--property=Type,ActiveState,SubState,Result", "--value")
+			args := systemctlArgs(userMode, "show", unit, "--property=Type,ActiveState,SubState,Result")
 			out, err := s.runner.Run(ctx, app.WorkDir, nil, "systemctl", args...)
 			if err != nil {
 				allHealthy = false
 				continue
 			}
 
-			lines := strings.Split(strings.TrimSpace(out), "\n")
-			if len(lines) < 4 {
+			unitType, activeState, subState, result, ok := parseSystemctlShowProps(out)
+			if !ok {
 				allHealthy = false
 				continue
 			}
-			unitType := strings.TrimSpace(lines[0])
-			activeState := strings.TrimSpace(lines[1])
-			subState := strings.TrimSpace(lines[2])
-			result := strings.TrimSpace(lines[3])
 
 			if activeState == "failed" || (activeState == "inactive" && result != "" && result != "success") {
 				return fmt.Errorf("quadlet unit %s failed (active=%s, sub=%s, result=%s)", unit, activeState, subState, result)
@@ -427,6 +423,27 @@ func (s *Service) waitForQuadletHealth(ctx context.Context, app *config.AppConfi
 		case <-time.After(pollInterval):
 		}
 	}
+}
+
+func parseSystemctlShowProps(out string) (unitType, activeState, subState, result string, ok bool) {
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		k, v, found := strings.Cut(line, "=")
+		if !found {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		switch strings.TrimSpace(k) {
+		case "Type":
+			unitType = v
+		case "ActiveState":
+			activeState = v
+		case "SubState":
+			subState = v
+		case "Result":
+			result = v
+		}
+	}
+	return unitType, activeState, subState, result, activeState != ""
 }
 
 func (s *Service) applyQuadletUnits(ctx context.Context, app *config.AppConfig, pullImages bool) error {
