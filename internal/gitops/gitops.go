@@ -246,3 +246,16 @@ func (s *Syncer) Rollback(ctx context.Context, targetDir string, gitCfg *config.
 	_, _ = s.runner.Run(ctx, targetDir, env, "git", "clean", "-fd")
 	return nil
 }
+
+// GetPathTree returns the Git tree object SHA for path at HEAD (or empty string if path is empty or ".").
+func (s *Syncer) GetPathTree(ctx context.Context, targetDir string, path string) (string, error) {
+	cleanPath := filepath.ToSlash(filepath.Clean(strings.TrimSpace(path)))
+	if cleanPath == "" || cleanPath == "." {
+		return "", nil
+	}
+	out, err := s.runner.Run(ctx, targetDir, nil, "git", "rev-parse", "HEAD:"+cleanPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to get git tree for path %s: %w", cleanPath, err)
+	}
+	return strings.TrimSpace(out), nil
+}

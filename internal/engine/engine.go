@@ -20,6 +20,7 @@ import (
 
 type AppState struct {
 	LastGitCommit       string            `json:"last_git_commit"`
+	LastGitTree         string            `json:"last_git_tree,omitempty"`
 	LastFailedCommit    string            `json:"last_failed_commit,omitempty"`
 	LastOCIDigest       string            `json:"last_oci_digest,omitempty"`
 	LastFailedOCIDigest string            `json:"last_failed_oci_digest,omitempty"`
@@ -263,6 +264,24 @@ func (e *Engine) CheckAndDeployGit(ctx context.Context, app *config.AppConfig) (
 		return false, fmt.Errorf("failed to sync repo for %s: %w", app.Name, err)
 	}
 
+	var pathTree string
+	if app.Git.Path != "" && app.Git.Path != "." {
+		var treeErr error
+		pathTree, treeErr = e.gitSyncer.GetPathTree(ctx, targetRepoDir, app.Git.Path)
+		if treeErr != nil {
+			e.logger.Debug("Could not resolve git.path tree hash; proceeding with deploy", "app", app.Name, "path", app.Git.Path, "error", treeErr)
+		} else if pathTree != "" && appState.LastGitTree != "" && pathTree == appState.LastGitTree {
+			e.logger.Info("No changes in git.path subtree; skipping deployment", "app", app.Name, "path", app.Git.Path, "commit", syncedCommit, "tree", pathTree)
+			if syncedCommit == "" {
+				syncedCommit = remoteCommit
+			}
+			appState.LastGitCommit = syncedCommit
+			appState.LastFailedCommit = ""
+			e.saveState()
+			return false, nil
+		}
+	}
+
 	// Deploy and verify health
 	deployStart := time.Now()
 	deployErr := e.deployAppWithStrategy(ctx, deployApp, appState)
@@ -307,6 +326,9 @@ func (e *Engine) CheckAndDeployGit(ctx context.Context, app *config.AppConfig) (
 		syncedCommit = remoteCommit
 	}
 	appState.LastGitCommit = syncedCommit
+	if pathTree != "" {
+		appState.LastGitTree = pathTree
+	}
 	appState.LastFailedCommit = ""
 	appState.LastDeployed = time.Now()
 	e.metrics.RecordDeploy(app.Name, "git", "success", deployDur)
@@ -608,6 +630,11 @@ func (e *Engine) SyncApp(ctx context.Context, appName string) error {
 
 	if syncedCommit != "" {
 		appState.LastGitCommit = syncedCommit
+		if targetApp.Git != nil && targetApp.Git.Path != "" && targetApp.Git.Path != "." {
+			if tree, treeErr := e.gitSyncer.GetPathTree(ctx, targetRepoDir, targetApp.Git.Path); treeErr == nil && tree != "" {
+				appState.LastGitTree = tree
+			}
+		}
 	}
 	if pulledOCIDigest != "" {
 		appState.LastOCIDigest = pulledOCIDigest
