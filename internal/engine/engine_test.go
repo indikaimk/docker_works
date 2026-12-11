@@ -387,3 +387,101 @@ func TestEngineDryRunDoesNotMutateContainersOrState(t *testing.T) {
 		t.Errorf("expected empty LastGitCommit in dry-run, got %q", st.LastGitCommit)
 	}
 }
+
+type monorepoRunner struct {
+	remoteCommit string
+	treeHash     string
+	commands     []string
+	deployCount  int
+}
+
+func (m *monorepoRunner) Run(ctx context.Context, dir string, env []string, name string, args ...string) (string, error) {
+	cmd := name + " " + strings.Join(args, " ")
+	m.commands = append(m.commands, cmd)
+	if len(args) > 0 && args[0] == "ls-remote" {
+		return m.remoteCommit + "\trefs/heads/main\n", nil
+	}
+	if len(args) >= 2 && args[0] == "rev-parse" && strings.HasPrefix(args[1], "HEAD:") {
+		return m.treeHash + "\n", nil
+	}
+	if len(args) > 0 && args[0] == "rev-parse" {
+		return m.remoteCommit + "\n", nil
+	}
+	if strings.Contains(cmd, " up ") {
+		m.deployCount++
+	}
+	if strings.Contains(cmd, "ps --format json") {
+		return `{"Name":"nginx-1","State":"running","Health":"healthy"}`, nil
+	}
+	return "ok", nil
+}
+
+func TestEngineSkipsDeployWhenGitPathTreeUnchanged(t *testing.T) {
+	runner := &monorepoRunner{
+		remoteCommit: "commit-1",
+		treeHash:     "tree-nginx-v1",
+	}
+	composeSvc := compose.NewService(runner, nil)
+	gitSyncer := gitops.NewSyncer(runner, nil)
+	regChecker := &mockRegistryChecker{}
+
+	tempDir := t.TempDir()
+	cfg := &config.Config{
+		Defaults: config.DefaultsConfig{
+			StateDir:           tempDir,
+			ComposeCommand:     "docker compose",
+			HealthCheckTimeout: 2 * time.Second,
+		},
+		Apps: []config.AppConfig{
+			{
+				Name:               "nginx",
+				Mode:               config.ModeCompose,
+				WorkDir:            tempDir + "/apps/nginx",
+				HealthCheckTimeout: 2 * time.Second,
+				Git: &config.GitConfig{
+					Repo:   "https://github.com/test/monorepo.git",
+					Branch: "main",
+					Path:   "nginx",
+				},
+			},
+		},
+	}
+
+	eng := NewEngine(cfg, composeSvc, gitSyncer, regChecker, nil)
+
+	// 1. Initial commit deploys and records LastGitTree
+	deployed, err := eng.CheckAndDeployGit(context.Background(), &cfg.Apps[0])
+	if err != nil || !deployed {
+		t.Fatalf("expected initial deploy=true, err=nil; got deployed=%v, err=%v", deployed, err)
+	}
+	if runner.deployCount != 1 {
+		t.Fatalf("expected deployCount=1, got %d", runner.deployCount)
+	}
+
+	// 2. New repo commit touches a different app; nginx treeHash stays "tree-nginx-v1" -> skip deploy
+	runner.remoteCommit = "commit-2"
+	deployed, err = eng.CheckAndDeployGit(context.Background(), &cfg.Apps[0])
+	if err != nil || deployed {
+		t.Fatalf("expected skipped deploy=false, err=nil; got deployed=%v, err=%v", deployed, err)
+	}
+	if runner.deployCount != 1 {
+		t.Fatalf("expected deployCount to stay 1 when subtree unchanged, got %d", runner.deployCount)
+	}
+	if st := eng.getAppState("nginx"); st.LastGitCommit != "commit-2" || st.LastGitTree != "tree-nginx-v1" {
+		t.Errorf("unexpected state after skip: %+v", st)
+	}
+
+	// 3. New repo commit changes nginx subtree -> deploys again
+	runner.remoteCommit = "commit-3"
+	runner.treeHash = "tree-nginx-v2"
+	deployed, err = eng.CheckAndDeployGit(context.Background(), &cfg.Apps[0])
+	if err != nil || !deployed {
+		t.Fatalf("expected redeploy=true when subtree changes, err=nil; got deployed=%v, err=%v", deployed, err)
+	}
+	if runner.deployCount != 2 {
+		t.Fatalf("expected deployCount=2, got %d", runner.deployCount)
+	}
+	if st := eng.getAppState("nginx"); st.LastGitCommit != "commit-3" || st.LastGitTree != "tree-nginx-v2" {
+		t.Errorf("unexpected state after redeploy: %+v", st)
+	}
+}

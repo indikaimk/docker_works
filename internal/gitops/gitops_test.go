@@ -184,3 +184,36 @@ func TestSyncerRollback(t *testing.T) {
 		t.Errorf("expected '%s', got %v", expectedReset, runner.executed)
 	}
 }
+
+func TestGetPathTree(t *testing.T) {
+	runner := &mockGitRunner{
+		revParseOutput: "def456\n",
+	}
+	syncer := NewSyncer(runner, nil)
+
+	// "." or empty should return "" without invoking git
+	for _, p := range []string{"", "."} {
+		tree, err := syncer.GetPathTree(context.Background(), "/tmp/repo", p)
+		if err != nil {
+			t.Fatalf("unexpected error for %q: %v", p, err)
+		}
+		if tree != "" {
+			t.Errorf("expected empty tree for %q, got %q", p, tree)
+		}
+	}
+	if len(runner.executed) != 0 {
+		t.Fatalf("expected no git commands for root paths, got %v", runner.executed)
+	}
+
+	tree, err := syncer.GetPathTree(context.Background(), "/tmp/repo", "apps/nginx/")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if tree != "def456" {
+		t.Errorf("expected def456, got %q", tree)
+	}
+	wantCmd := "git rev-parse HEAD:apps/nginx"
+	if len(runner.executed) != 1 || runner.executed[0] != wantCmd {
+		t.Errorf("expected %q, got %v", wantCmd, runner.executed)
+	}
+}
