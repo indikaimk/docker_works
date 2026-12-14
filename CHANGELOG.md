@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-14
+
+### Added
+- **Hook Output Logging**: Non-empty `stdout`/`stderr` from `pre_deploy`, `post_deploy`, `pre_cutover`, and `on_rollback` hooks is now logged at `INFO` level while silent hooks produce no extra log noise.
+- **Monorepo Subtree Change Detection (`git.path`)**: Apps using `git.path` now track their subdirectory tree SHA (`last_git_tree` via `git rev-parse HEAD:<git.path>`) and skip redeployment when a monorepo commit only touches other paths.
+
+### Fixed
+- **Quadlet Health Check Property Parsing**: Dropped `--value` from `systemctl show` and parsed `Key=Value` lines by key, fixing false 1-minute health-check timeouts when systemd returns properties out of order or omits `Type=` (e.g. `.timer` units).
+- **`config_git` Failed Commit Visibility**: Added a `WARN` log when `ConfigSyncer` skips a `config_git` commit that previously failed validation.
+
 ## [0.13.0] - 2026-12-09
 
 ### Added
