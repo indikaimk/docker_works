@@ -310,17 +310,31 @@ func (s *Service) WaitForHealth(ctx context.Context, app *config.AppConfig, comp
 }
 
 func (s *Service) RunHook(ctx context.Context, hookCmd string, dir string, appName string) error {
+	return s.runHookWithEnv(ctx, hookCmd, dir, appName, "", nil)
+}
+
+func (s *Service) runHookWithEnv(ctx context.Context, hookCmd, dir, appName, color string, extraEnv []string) error {
 	if strings.TrimSpace(hookCmd) == "" {
 		return nil
 	}
-	s.logger.Info("Running hook", "app", appName, "hook", hookCmd)
-	env := []string{fmt.Sprintf("DOCKER_WORKS_APP=%s", appName)}
+	if color != "" {
+		s.logger.Info("Running hook", "app", appName, "color", color, "hook", hookCmd)
+	} else {
+		s.logger.Info("Running hook", "app", appName, "hook", hookCmd)
+	}
+	env := append([]string{fmt.Sprintf("DOCKER_WORKS_APP=%s", appName)}, extraEnv...)
 	output, err := s.runner.Run(ctx, dir, env, "/bin/sh", "-c", hookCmd)
 	if err != nil {
 		s.logger.Error("Hook failed", "app", appName, "error", err, "output", output)
 		return fmt.Errorf("hook failed: %w", err)
 	}
-	s.logger.Debug("Hook output", "app", appName, "output", output)
+	if trimmed := strings.TrimSpace(output); trimmed != "" {
+		if color != "" {
+			s.logger.Info("Hook output", "app", appName, "color", color, "output", trimmed)
+		} else {
+			s.logger.Info("Hook output", "app", appName, "output", trimmed)
+		}
+	}
 	return nil
 }
 

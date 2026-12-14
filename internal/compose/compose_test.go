@@ -1,7 +1,9 @@
 package compose
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -223,5 +225,35 @@ func TestComposeDeployPodman(t *testing.T) {
 		if runner.commands[i] != exp {
 			t.Errorf("step %d: expected '%s', got '%s'", i, exp, runner.commands[i])
 		}
+	}
+}
+
+type hookOutputRunner struct {
+	output string
+}
+
+func (r *hookOutputRunner) Run(ctx context.Context, dir string, env []string, name string, args ...string) (string, error) {
+	return r.output, nil
+}
+
+func TestRunHookLogsNonEmptyOutputAtInfo(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	svcWithOutput := NewService(&hookOutputRunner{output: "secret updated\n"}, logger)
+	if err := svcWithOutput.RunHook(context.Background(), "echo secret updated", t.TempDir(), "my-app"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(buf.String(), `msg="Hook output"`) || !strings.Contains(buf.String(), `output="secret updated"`) {
+		t.Errorf("expected INFO Hook output log, got:\n%s", buf.String())
+	}
+
+	buf.Reset()
+	svcSilent := NewService(&hookOutputRunner{output: "   \n"}, logger)
+	if err := svcSilent.RunHook(context.Background(), "true", t.TempDir(), "my-app"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if strings.Contains(buf.String(), "Hook output") {
+		t.Errorf("expected no Hook output log for whitespace-only output, got:\n%s", buf.String())
 	}
 }
