@@ -162,19 +162,9 @@ func (s *Service) waitForProjectHealth(ctx context.Context, app *config.AppConfi
 }
 
 func (s *Service) runHookWithColor(ctx context.Context, hookCmd, dir, appName, color string) error {
-	if strings.TrimSpace(hookCmd) == "" {
-		return nil
-	}
-	s.logger.Info("Running hook", "app", appName, "color", color, "hook", hookCmd)
-	env := []string{
-		fmt.Sprintf("DOCKER_WORKS_APP=%s", appName),
+	return s.runHookWithEnv(ctx, hookCmd, dir, appName, color, []string{
 		fmt.Sprintf("DOCKER_WORKS_COLOR=%s", color),
-	}
-	output, err := s.runner.Run(ctx, dir, env, "/bin/sh", "-c", hookCmd)
-	if err != nil {
-		return fmt.Errorf("hook failed: %w: %s", err, strings.TrimSpace(output))
-	}
-	return nil
+	})
 }
 
 // DeployBlueGreen brings up the idle color stack, verifies health + pre_cutover hook,
