@@ -577,3 +577,47 @@ func TestDefaultStateDir(t *testing.T) {
 		t.Errorf("expected ~/.local/share/docker-works fallback, got %s", got)
 	}
 }
+
+func TestAppStateDefaultsAndValidation(t *testing.T) {
+	tempDir := t.TempDir()
+	cfgPath := filepath.Join(tempDir, "state.yaml")
+	content := `
+apps:
+  - name: "present-app"
+    git:
+      repo: "https://github.com/example/app1.git"
+  - name: "absent-app"
+    state: "absent"
+    git:
+      repo: "https://github.com/example/app2.git"
+`
+	if err := os.WriteFile(cfgPath, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("failed to load state config: %v", err)
+	}
+	if cfg.Apps[0].State != StatePresent || cfg.Apps[0].IsAbsent() {
+		t.Errorf("expected default state=present, got %q", cfg.Apps[0].State)
+	}
+	if cfg.Apps[1].State != StateAbsent || !cfg.Apps[1].IsAbsent() {
+		t.Errorf("expected state=absent, got %q", cfg.Apps[1].State)
+	}
+
+	badPath := filepath.Join(tempDir, "bad-state.yaml")
+	badContent := `
+apps:
+  - name: "bad-app"
+    state: "deleted"
+    git:
+      repo: "https://github.com/example/app3.git"
+`
+	if err := os.WriteFile(badPath, []byte(badContent), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(badPath); err == nil {
+		t.Errorf("expected validation error for unsupported state")
+	}
+}

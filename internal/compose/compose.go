@@ -481,3 +481,33 @@ func (s *Service) DryRunDeploy(ctx context.Context, app *config.AppConfig, compo
 
 	return nil
 }
+
+// Remove tears down running containers/units and removes synced Quadlet files for an app.
+func (s *Service) Remove(ctx context.Context, app *config.AppConfig, composeCmd string) error {
+	if app.Mode == config.ModeQuadlet {
+		return s.removeQuadlet(ctx, app)
+	}
+	if app.Strategy == config.StrategyBlueGreen {
+		for _, color := range []string{"blue", "green"} {
+			projectName := fmt.Sprintf("%s-%s", app.Name, color)
+			if _, err := os.Stat(app.WorkDir); err == nil {
+				if out, err := s.executeComposeProject(ctx, app, composeCmd, projectName, color, "down", "--remove-orphans"); err != nil {
+					s.logger.Warn("Blue-green compose down returned error", "app", app.Name, "color", color, "error", err, "output", out)
+				}
+			}
+		}
+		if app.BlueGreen != nil && app.BlueGreen.TraefikFile != "" {
+			if err := os.Remove(app.BlueGreen.TraefikFile); err != nil && !os.IsNotExist(err) {
+				return fmt.Errorf("failed to remove traefik dynamic config %s: %w", app.BlueGreen.TraefikFile, err)
+			}
+		}
+		return nil
+	}
+	if _, err := os.Stat(app.WorkDir); os.IsNotExist(err) {
+		return nil
+	}
+	if out, err := s.executeCompose(ctx, app, composeCmd, "down", "--remove-orphans"); err != nil {
+		return fmt.Errorf("compose down failed: %w: %s", err, out)
+	}
+	return nil
+}

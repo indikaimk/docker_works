@@ -598,3 +598,82 @@ func (s *Service) dryRunQuadlet(app *config.AppConfig) error {
 	}
 	return nil
 }
+
+func (s *Service) removeQuadlet(ctx context.Context, app *config.AppConfig) error {
+	userMode := app.Quadlet.IsUserMode()
+	targetDir := filepath.Join(app.Quadlet.Dir, app.Name)
+
+	var services, timers []string
+	if app.Quadlet != nil && len(app.Quadlet.Services) > 0 {
+		for _, unit := range app.Quadlet.Services {
+			if !strings.HasSuffix(unit, ".service") && !strings.HasSuffix(unit, ".timer") {
+				unit += ".service"
+			}
+			if strings.HasSuffix(unit, ".timer") {
+				timers = append(timers, unit)
+			} else {
+				services = append(services, unit)
+			}
+		}
+	} else {
+		scanDir := targetDir
+		var explicitFiles []string
+		if _, err := os.Stat(scanDir); err != nil {
+			scanDir = app.WorkDir
+			if app.Quadlet != nil {
+				explicitFiles = app.Quadlet.Files
+			}
+		}
+		if _, err := os.Stat(scanDir); err == nil {
+			scanApp := *app
+			scanApp.WorkDir = scanDir
+			if scanApp.Quadlet != nil {
+				q := *scanApp.Quadlet
+				q.Files = explicitFiles
+				scanApp.Quadlet = &q
+			}
+			if plan, err := resolveQuadletPlan(&scanApp); err == nil {
+				services = plan.services
+				timers = plan.timers
+			}
+		}
+	}
+
+	if len(timers) > 0 {
+		disableArgs := systemctlArgs(userMode, append([]string{"disable", "--now"}, timers...)...)
+		if out, err := s.runner.Run(ctx, "", nil, "systemctl", disableArgs...); err != nil {
+			s.logger.Warn("Failed to disable quadlet timers", "app", app.Name, "timers", timers, "error", err, "output", out)
+		}
+	}
+	if len(services) > 0 {
+		stopArgs := systemctlArgs(userMode, append([]string{"stop"}, services...)...)
+		if out, err := s.runner.Run(ctx, "", nil, "systemctl", stopArgs...); err != nil {
+			s.logger.Warn("Failed to stop quadlet services", "app", app.Name, "services", services, "error", err, "output", out)
+		}
+	}
+
+	removed := false
+	if _, err := os.Stat(targetDir); err == nil {
+		if err := os.RemoveAll(targetDir); err != nil {
+			return fmt.Errorf("failed to remove quadlet directory %s: %w", targetDir, err)
+		}
+		removed = true
+	}
+	if app.Quadlet != nil && app.Quadlet.SystemdDir != "" {
+		for _, t := range timers {
+			timerPath := filepath.Join(app.Quadlet.SystemdDir, filepath.Base(t))
+			if err := os.Remove(timerPath); err == nil {
+				removed = true
+			} else if !os.IsNotExist(err) {
+				return fmt.Errorf("failed to remove timer unit %s: %w", timerPath, err)
+			}
+		}
+	}
+
+	if removed || len(services) > 0 || len(timers) > 0 {
+		if out, err := s.runner.Run(ctx, "", nil, "systemctl", systemctlArgs(userMode, "daemon-reload")...); err != nil {
+			return fmt.Errorf("systemctl daemon-reload failed after quadlet removal: %w: %s", err, out)
+		}
+	}
+	return nil
+}

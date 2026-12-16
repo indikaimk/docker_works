@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -483,5 +484,60 @@ func TestEngineSkipsDeployWhenGitPathTreeUnchanged(t *testing.T) {
 	}
 	if st := eng.getAppState("nginx"); st.LastGitCommit != "commit-3" || st.LastGitTree != "tree-nginx-v2" {
 		t.Errorf("unexpected state after redeploy: %+v", st)
+	}
+}
+
+func TestEngineSyncAppRemovesWhenStateAbsent(t *testing.T) {
+	runner := &mockRunner{}
+	composeSvc := compose.NewService(runner, nil)
+	gitSyncer := gitops.NewSyncer(runner, nil)
+	regChecker := &mockRegistryChecker{}
+
+	tempDir := t.TempDir()
+	workDir := tempDir + "/apps/old-app"
+	if err := os.MkdirAll(workDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.Config{
+		Defaults: config.DefaultsConfig{
+			StateDir:       tempDir,
+			ComposeCommand: "docker compose",
+		},
+		Apps: []config.AppConfig{
+			{
+				Name:    "old-app",
+				State:   config.StateAbsent,
+				Mode:    config.ModeCompose,
+				WorkDir: workDir,
+			},
+		},
+	}
+
+	eng := NewEngine(cfg, composeSvc, gitSyncer, regChecker, nil)
+	eng.getAppState("old-app").LastGitCommit = "abc123"
+	eng.saveState()
+
+	if err := eng.SyncApp(context.Background(), "old-app"); err != nil {
+		t.Fatalf("SyncApp for state=absent failed: %v", err)
+	}
+
+	foundDown := false
+	for _, cmd := range runner.commands {
+		if cmd == "docker compose down --remove-orphans" {
+			foundDown = true
+		}
+	}
+	if !foundDown {
+		t.Errorf("expected compose down command, got %v", runner.commands)
+	}
+	if _, err := os.Stat(workDir); !os.IsNotExist(err) {
+		t.Errorf("expected work_dir %s to be deleted", workDir)
+	}
+	eng.stateMu.Lock()
+	_, stillInState := eng.state.Apps["old-app"]
+	eng.stateMu.Unlock()
+	if stillInState {
+		t.Errorf("expected old-app to be removed from state")
 	}
 }

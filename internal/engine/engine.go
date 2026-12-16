@@ -554,6 +554,10 @@ func (e *Engine) SyncApp(ctx context.Context, appName string) error {
 	lock.Lock()
 	defer lock.Unlock()
 
+	if targetApp.IsAbsent() {
+		return e.removeAppLocked(ctx, targetApp, true)
+	}
+
 	if e.isDryRun(targetApp) {
 		e.logger.Info("[DRY-RUN] Starting dry-run sync", "app", appName)
 		return e.dryRunDeploy(ctx, targetApp, "manual")
@@ -645,6 +649,53 @@ func (e *Engine) SyncApp(ctx context.Context, appName string) error {
 	return nil
 }
 
+// RemoveApp tears down an app's containers/units, optionally deletes its work_dir, and clears its state.
+func (e *Engine) RemoveApp(ctx context.Context, appName string, purgeWorkDir bool) error {
+	var targetApp *config.AppConfig
+	for i := range e.cfg.Apps {
+		if e.cfg.Apps[i].Name == appName {
+			targetApp = &e.cfg.Apps[i]
+			break
+		}
+	}
+	if targetApp == nil {
+		return fmt.Errorf("app '%s' not found in config", appName)
+	}
+
+	lock := e.appLocks[appName]
+	lock.Lock()
+	defer lock.Unlock()
+
+	return e.removeAppLocked(ctx, targetApp, purgeWorkDir)
+}
+
+func (e *Engine) removeAppLocked(ctx context.Context, targetApp *config.AppConfig, purgeWorkDir bool) error {
+	deployApp := appWithEffectiveWorkDir(targetApp)
+	if e.isDryRun(targetApp) {
+		e.logger.Info("[DRY-RUN] Would remove app", "app", targetApp.Name, "mode", targetApp.Mode, "purge_workdir", purgeWorkDir)
+		return nil
+	}
+
+	e.logger.Info("Removing app (state=absent / remove)", "app", targetApp.Name, "mode", targetApp.Mode)
+	if err := e.composeService.Remove(ctx, deployApp, e.cfg.Defaults.ComposeCommand); err != nil {
+		return fmt.Errorf("failed to remove app %s: %w", targetApp.Name, err)
+	}
+
+	if purgeWorkDir && targetApp.WorkDir != "" {
+		if err := os.RemoveAll(targetApp.WorkDir); err != nil {
+			return fmt.Errorf("failed to remove work_dir %s: %w", targetApp.WorkDir, err)
+		}
+	}
+
+	e.stateMu.Lock()
+	delete(e.state.Apps, targetApp.Name)
+	e.stateMu.Unlock()
+	e.saveState()
+
+	e.logger.Info("App removed successfully", "app", targetApp.Name)
+	return nil
+}
+
 // Start runs background watchers and the HTTP server until the context is cancelled.
 func (e *Engine) Start(ctx context.Context) error {
 	e.logger.Info("Starting DockerWorks engine", "apps_count", len(e.cfg.Apps))
@@ -676,6 +727,16 @@ func (e *Engine) Start(ctx context.Context) error {
 	for i := range e.cfg.Apps {
 		app := &e.cfg.Apps[i]
 		if !app.IsEnabled() {
+			continue
+		}
+		if app.IsAbsent() {
+			wg.Add(1)
+			go func(a *config.AppConfig) {
+				defer wg.Done()
+				if err := e.RemoveApp(ctx, a.Name, true); err != nil {
+					e.logger.Error("Failed to remove absent app", "app", a.Name, "error", err)
+				}
+			}(app)
 			continue
 		}
 

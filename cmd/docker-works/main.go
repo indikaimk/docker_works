@@ -39,6 +39,8 @@ func main() {
 		runDaemon(os.Args[2:])
 	case "sync":
 		runSync(os.Args[2:])
+	case "remove":
+		runRemove(os.Args[2:])
 	case "validate":
 		runValidate(os.Args[2:])
 	case "doctor":
@@ -63,6 +65,7 @@ Usage:
 Commands:
   daemon     Run the background watcher and webhook service
   sync       Perform an immediate sync and deployment
+  remove     Tear down and clean up a configured app
   validate   Validate a configuration file
   doctor     Inspect host environment, Docker, and Compose installation
   version    Show version information
@@ -196,6 +199,57 @@ func runSync(args []string) {
 		}
 	}
 	logger.Info("All apps synced successfully")
+}
+
+func runRemove(args []string) {
+	fs := flag.NewFlagSet("remove", flag.ExitOnError)
+	configPath := fs.String("config", "", "Path to configuration file")
+	appName := fs.String("app", "", "Name of the app to remove")
+	keepWorkDir := fs.Bool("keep-workdir", false, "Keep the app's local work_dir on disk")
+	dryRun := fs.Bool("dry-run", false, "Preview removal without stopping containers or deleting files")
+	logLevel := fs.String("log-level", "info", "Log level (debug, info, warn, error)")
+	_ = fs.Parse(args)
+
+	targetApp := *appName
+	if targetApp == "" && fs.NArg() > 0 {
+		targetApp = fs.Arg(0)
+	}
+	if targetApp == "" {
+		fmt.Fprintln(os.Stderr, "Error: app name is required (use --app <name> or pass <name> as an argument)")
+		os.Exit(1)
+	}
+
+	logger := setupLogger(*logLevel)
+	resolvedPath := findDefaultConfig(*configPath)
+
+	cfg, err := config.Load(resolvedPath)
+	if err != nil {
+		logger.Error("Failed to load config", "path", resolvedPath, "error", err)
+		os.Exit(1)
+	}
+
+	ctx := context.Background()
+	runner := &compose.DefaultCommandRunner{}
+	composeSvc := compose.NewService(runner, logger)
+	gitSyncer := gitops.NewSyncer(runner, logger)
+	regChecker := registry.NewRemoteChecker(logger)
+
+	if cfg.ConfigGit != nil {
+		cs := engine.NewConfigSyncer(cfg, gitSyncer, logger)
+		if syncedCfg, _, changed, err := cs.CheckAndLoad(ctx); err != nil {
+			logger.Warn("Failed to sync config_git during remove; using local config", "error", err)
+		} else if changed {
+			cfg = syncedCfg
+		}
+	}
+
+	eng := engine.NewEngine(cfg, composeSvc, gitSyncer, regChecker, logger)
+	eng.SetDryRun(*dryRun)
+
+	if err := eng.RemoveApp(ctx, targetApp, !*keepWorkDir); err != nil {
+		logger.Error("Remove failed", "app", targetApp, "error", err)
+		os.Exit(1)
+	}
 }
 
 func runValidate(args []string) {

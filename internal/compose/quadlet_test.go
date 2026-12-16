@@ -339,3 +339,62 @@ func TestParseSystemctlShowProps(t *testing.T) {
 		t.Fatalf("unexpected timer props: ok=%v type=%q active=%q sub=%q result=%q", ok, unitType, activeState, subState, result)
 	}
 }
+
+func TestRemoveQuadletStopsAndDeletesSyncedUnits(t *testing.T) {
+	workDir := t.TempDir()
+	quadletDir := t.TempDir()
+	systemdDir := t.TempDir()
+
+	appQuadletDir := filepath.Join(quadletDir, "web-app")
+	if err := os.MkdirAll(appQuadletDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appQuadletDir, "web.container"), []byte("[Container]\nImage=nginx:latest\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(systemdDir, "backup.timer"), []byte("[Timer]\nOnCalendar=daily\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(appQuadletDir, "backup.timer"), []byte("[Timer]\nOnCalendar=daily\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	userMode := true
+	app := &config.AppConfig{
+		Name:    "web-app",
+		Mode:    config.ModeQuadlet,
+		WorkDir: workDir,
+		Quadlet: &config.QuadletConfig{
+			Dir:        quadletDir,
+			SystemdDir: systemdDir,
+			UserMode:   &userMode,
+		},
+	}
+
+	runner := &quadletMockRunner{}
+	svc := NewService(runner, nil)
+	if err := svc.Remove(context.Background(), app, "podman compose"); err != nil {
+		t.Fatalf("Remove failed: %v", err)
+	}
+
+	if _, err := os.Stat(appQuadletDir); !os.IsNotExist(err) {
+		t.Errorf("expected %s to be removed", appQuadletDir)
+	}
+	if _, err := os.Stat(filepath.Join(systemdDir, "backup.timer")); !os.IsNotExist(err) {
+		t.Errorf("expected backup.timer in systemdDir to be removed")
+	}
+
+	expected := []string{
+		"systemctl --user disable --now backup.timer",
+		"systemctl --user stop web.service",
+		"systemctl --user daemon-reload",
+	}
+	if len(runner.commands) != len(expected) {
+		t.Fatalf("expected %d commands, got %v", len(expected), runner.commands)
+	}
+	for i, want := range expected {
+		if runner.commands[i] != want {
+			t.Errorf("step %d: expected %q, got %q", i, want, runner.commands[i])
+		}
+	}
+}

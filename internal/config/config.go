@@ -49,6 +49,9 @@ const (
 
 	StrategyRecreate  = "recreate"
 	StrategyBlueGreen = "blue_green"
+
+	StatePresent = "present"
+	StateAbsent  = "absent"
 )
 
 type DefaultsConfig struct {
@@ -73,6 +76,7 @@ func (d *DefaultsConfig) IsAutoRollbackEnabled() bool {
 type AppConfig struct {
 	Name               string           `yaml:"name"`
 	Enabled            *bool            `yaml:"enabled"`
+	State              string           `yaml:"state"`
 	Mode               string           `yaml:"mode"`
 	Strategy           string           `yaml:"strategy"`
 	WorkDir            string           `yaml:"work_dir"`
@@ -127,6 +131,10 @@ func (a *AppConfig) IsEnabled() bool {
 		return true
 	}
 	return *a.Enabled
+}
+
+func (a *AppConfig) IsAbsent() bool {
+	return strings.EqualFold(strings.TrimSpace(a.State), StateAbsent)
 }
 
 func (a *AppConfig) IsAutoRollbackEnabled(defaultVal bool) bool {
@@ -383,6 +391,11 @@ func (c *Config) applyDefaults(configDir string) {
 				app.Strategy = StrategyRecreate
 			}
 		}
+
+		app.State = strings.ToLower(strings.TrimSpace(app.State))
+		if app.State == "" {
+			app.State = StatePresent
+		}
 		if app.Strategy == StrategyBlueGreen && app.BlueGreen != nil {
 			if app.BlueGreen.DrainTimeout <= 0 {
 				app.BlueGreen.DrainTimeout = 5 * time.Second
@@ -573,6 +586,9 @@ func (c *Config) Validate() error {
 		}
 		if app.Strategy != StrategyRecreate && app.Strategy != StrategyBlueGreen {
 			return fmt.Errorf("app %s has unsupported strategy %q (expected '%s' or '%s')", app.Name, app.Strategy, StrategyRecreate, StrategyBlueGreen)
+		}
+		if app.State != StatePresent && app.State != StateAbsent {
+			return fmt.Errorf("app %s has unsupported state %q (expected '%s' or '%s')", app.Name, app.State, StatePresent, StateAbsent)
 		}
 		if app.Strategy == StrategyBlueGreen {
 			if app.Mode != ModeCompose {
